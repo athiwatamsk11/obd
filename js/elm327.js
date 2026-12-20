@@ -226,7 +226,8 @@ export class Elm327 {
     if (this.configured) await this.initAdapter();
     this.configured = true;
     // เริ่มจากแบบที่เคยต่อสำเร็จ แล้วค่อยลองแบบอื่นตามลำดับ
-    const attempts = [...ATTEMPTS[mode]].sort((a, b) => (b.name === preferred) - (a.name === preferred));
+    const last = mode === 'last' && [...ATTEMPTS.kwp, ...ATTEMPTS.auto].find(({ name }) => name === preferred);
+    const attempts = last ? [last] : [...(ATTEMPTS[mode] ?? ATTEMPTS.auto)].sort((a, b) => (b.name === preferred) - (a.name === preferred));
     for (const [i, { name, setup, timeout = 12000, oneReply = false }] of attempts.entries()) {
       // แบบก่อนหน้าเปลี่ยน header หรือความเร็วไว้ ต้องล้างก่อนลองแบบใหม่
       if (i > 0 && attempts[i - 1].setup.length > 1) await this.initAdapter();
@@ -245,7 +246,7 @@ export class Elm327 {
     throw new ElmError('NO_ECU', 'รถไม่ตอบทุกแบบที่ลอง');
   }
 
-  /** ต่อกับ ECU แล้วคืน Set ของ PID ที่รถรองรับ mode: 'auto' | 'kwp' */
+  /** ต่อกับ ECU แล้วคืน Set ของ PID ที่รถรองรับ mode: 'auto' | 'kwp' | 'last' (เฉพาะแบบที่เคยต่อได้) */
   async connectEcu(progress = () => {}, mode = 'auto', preferred = null) {
     this.oneReply = false;
     await this.#findProtocol(mode, progress, preferred);

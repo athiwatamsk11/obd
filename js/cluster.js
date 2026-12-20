@@ -18,11 +18,8 @@ const ICONS = {
   battery: '<path d="M-9-4h18v11h-18zM-6-4v-3h3v3M3-4v-3h3v3M-6 1h4M2 1h4M4-1v4"/>',
 };
 
-/** รอบแดงของ Toyota 1KZ-TE ตามข้อมูลที่เผยแพร่ ยังไม่ได้เทียบกับหน้าปัดจริงของรถ */
-export const REDLINE = 4400;
-
 const GAUGES = {
-  tach: { max: 6000, step: 1000, mid: 500, minor: 100, label: (v) => v / 1000, unit: 'x1000 rpm', size: 24, red: REDLINE },
+  tach: { max: 6000, step: 1000, mid: 500, minor: 100, label: (v) => v / 1000, unit: 'x1000 rpm', size: 24, red: 4400 },
   // แถบแดงของความเร็วเป็นการตกแต่งตามแบบ ไม่ใช่ขีดจำกัดของรถ
   speed: { max: 240, step: 20, mid: 10, minor: 2, label: (v) => v, unit: 'km/h', size: 15, red: 180 },
 };
@@ -106,12 +103,14 @@ export function initCluster(root, meters, boost) {
 }
 
 /** bad = เกินเกณฑ์เตือน ไฟสัญลักษณ์จะติด */
-export function setCluster(id, value, bad = false) {
+export function setCluster(id, value, bad = false, note = '') {
   if (id === '0C' || id === '0D') {
     const name = id === '0C' ? 'tach' : 'speed';
     const share = Math.min(1, Math.max(0, (value ?? 0) / GAUGES[name].max));
     part(name, '.needle').style.transform = `rotate(${FROM + share * SWEEP}deg)`;
     part(name, '.value').textContent = value == null ? '--' : value.toFixed(0);
+    part(name, '.unit').textContent = bad ? note : GAUGES[name].unit;
+    document.querySelector(`[data-gauge="${name}"]`).classList.toggle('bad', bad);
     return;
   }
   if (!METERS[id]) return;
@@ -120,6 +119,12 @@ export function setCluster(id, value, bad = false) {
   const lit = value == null ? 0 : Math.max(id === 'boost' ? 0 : 1, Math.round(((value - min) / (max - min)) * BLOCKS));
   meterOf(id).querySelectorAll('i').forEach((block, i) => block.classList.toggle('on', i < lit));
   meterOf(id).classList.toggle('bad', bad);
+}
+
+/** ย้ายจุดเริ่มแถบแดงบนวัดรอบ */
+export function setRedline(rpm) {
+  GAUGES.tach.red = rpm;
+  document.querySelector('[data-gauge="tach"]').outerHTML = gauge('tach');
 }
 
 export function setPeak(bar) {

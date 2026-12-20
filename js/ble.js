@@ -22,6 +22,7 @@ export class BleTransport {
     this.log = log;
     this.onData = () => {};
     this.onClose = () => {};
+    this.attempt = 0;
     this.handleNotify = (event) => {
       this.onData(new TextDecoder('latin1').decode(event.target.value));
     };
@@ -34,12 +35,16 @@ export class BleTransport {
       optionalServices: KNOWN.map(([service]) => service),
     });
     this.name = this.device.name || 'ไม่มีชื่อ';
-    this.device.addEventListener('gattserverdisconnected', () => this.onClose());
+    this.device.addEventListener('gattserverdisconnected', () => {
+      if (!this.device.gatt.connected) this.onClose();
+    });
   }
 
   async connect() {
     this.log('info', `กำลังต่อ ${this.name}`);
+    const attempt = ++this.attempt;
     const server = await this.device.gatt.connect();
+    if (attempt !== this.attempt) throw new Error('ยกเลิกการต่อครั้งนี้แล้ว');
     const pairs = [];
     for (const [serviceId, notifyId, writeId] of KNOWN) {
       let chars;
@@ -121,8 +126,14 @@ export class BleTransport {
     }
   }
 
+  /** หยุดการต่อที่ค้างอยู่ เพื่อเริ่มต่อใหม่จากสถานะสะอาด */
+  cancel() {
+    this.attempt++;
+    try { this.device?.gatt.disconnect(); } catch { /* ไม่ได้ต่ออยู่แล้ว */ }
+  }
+
   async disconnect() {
-    if (this.device?.gatt.connected) this.device.gatt.disconnect();
+    this.cancel();
     this.onClose();
   }
 }

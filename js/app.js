@@ -1,8 +1,12 @@
+import { beep, unlockSound } from './alarm.js';
 import { BleTransport, isSupported } from './ble.js';
 import { Elm327 } from './elm327.js';
 import { describe, runScan, toText, verdict } from './scan.js';
+import { ALERTS, limitText, nudge, readAlerts } from './settings.js';
 import { SimulatorTransport } from './simulator.js';
-import { clearValues, drawCharts, initView, resetHistory, setSensors, show } from './view.js';
+import {
+  clearValues, drawCharts, driveFile, initView, noteDrive, resetHistory, resetTrip, saveTrip, setAlerts, setSensors, setSound, show, useTrip,
+} from './view.js';
 
 const $ = (id) => document.getElementById(id);
 const FAST = ['0C', '0D'];
@@ -95,40 +99,21 @@ async function start(transport) {
   const current = { transport };
   session = current;
   resetHistory();
+  useTrip(transport instanceof SimulatorTransport);
   setSensors([]);
   clearValues();
   $('report').hidden = true;
   showButtons(true);
   message('');
   ['ble', 'elm', 'ecu'].forEach((name) => step(name, '', 'รอ'));
-  let stage = 'ble';
   try {
-    if (transport.connect) {
-      step('ble', '', 'กำลังต่อ');
-      await transport.connect();
-    }
-    if (session !== current) return transport.disconnect();
-    step('ble', 'ok', 'ต่อแล้ว');
-    showLink(`${transport.name} กำลังต่อกับรถ`);
-
-    stage = 'elm';
-    step('elm', '', 'กำลังถาม');
-    const elm = new Elm327(transport, log);
-    current.elm = elm;
-    const onClose = transport.onClose;
-    transport.onClose = () => {
-      onClose();
-      if (session !== current) return;
-      step('ble', 'bad', 'หลุด');
-      finish('การเชื่อมต่อหลุด กดเชื่อมต่ออีกครั้งได้');
-    };
-    step('elm', 'ok', (await elm.initAdapter()) || 'ตอบแล้ว');
+    if (!await openAdapter(current)) return;
     setSensors(['volt']);
-    show('volt', await elm.readVoltage());
+    show('volt', await current.elm.readVoltage().catch(() => null));
   } catch (error) {
     log('err', error.message);
     if (session !== current) return;
-    step(stage, 'bad', 'ไม่ผ่าน');
+    step(current.stage, 'bad', 'ไม่ผ่าน');
     finish(`${error.message} ดูรายละเอียดได้ที่บันทึกการสื่อสารในแท็บเชื่อมต่อ`);
     await transport.disconnect();
     return;
@@ -136,50 +121,157 @@ async function start(transport) {
   await connectCar(current);
 }
 
-async function connectCar(current) {
+/** ต่ออะแดปเตอร์และตั้งค่าเริ่มต้น ใช้ทั้งต่อครั้งแรกและต่อกลับ คืน false ถ้าผู้ใช้ยกเลิกไปแล้ว */
+async function openAdapter(current) {
+  const { transport } = current;
+  current.ready = false;
+  current.stage = 'ble';
+  if (transport.connect) {
+    step('ble', '', 'กำลังต่อ');
+    await transport.connect();
+  }
+  if (session !== current) {
+    transport.disconnect();
+    return false;
+  }
+  step('ble', 'ok', 'ต่อแล้ว');
+  showLink(`${transport.name} กำลังต่อกับรถ`);
+
+  current.stage = 'elm';
+  step('elm', '', 'กำลังถาม');
+  const elm = new Elm327(transport, log);
+  current.elm = elm;
+  const onClose = transport.onClose;
+  transport.onClose = () => {
+    onClose();
+    if (current.elm === elm) lose(current);
+  };
+  step('elm', 'ok', (await elm.initAdapter()) || 'ตอบแล้ว');
+  if (session !== current) return false;
+  if (current.elm !== elm) throw new Error('มีการต่อครั้งใหม่กว่าแล้ว');
+  current.ready = true;
+  return true;
+}
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const RECONNECT_TRIES = 40;
+const CAR_TRIES = 30;
+
+/** อะแดปเตอร์หลุด: ลองต่อกลับเองโดยไม่ต้องให้ผู้ใช้แตะจอ */
+async function lose(current) {
+  if (session !== current || !current.ready) return;
+  const { transport } = current;
+  current.ready = false;
+  noteDrive('adapter_lost');
+  saveTrip();
+  clearValues();
+  setReady(false);
+  $('retry').hidden = true;
+  step('ble', 'bad', 'หลุด');
+  step('elm', '', 'รอ');
+  step('ecu', '', 'รอ');
+  for (let n = 1; n <= RECONNECT_TRIES; n++) {
+    transport.cancel?.();
+    showLink(`หลุด กำลังต่อกลับ ครั้งที่ ${n}`);
+    message('การเชื่อมต่อหลุด กำลังต่อกลับให้เอง ระหว่างนี้ไม่มีการเตือนจากแอป');
+    await sleep(Math.min(n, 5) * 1000);
+    if (session !== current) return;
+    let timer;
+    try {
+      // บางเบราว์เซอร์รอไม่มีกำหนดถ้าหาอุปกรณ์ไม่เจอ จึงต้องตัดเอง
+      const opened = await Promise.race([
+        openAdapter(current),
+        new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('ต่อกลับนานเกินไป')), 25000); }),
+      ]);
+      if (!opened) return;
+      noteDrive('adapter_back');
+      await connectCar(current);
+      return;
+    } catch (error) {
+      log('err', error.message);
+      if (session !== current) return;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  finish('ต่อกลับไม่สำเร็จ ตรวจว่าอะแดปเตอร์ยังเสียบแน่น แล้วกดเชื่อมต่ออีกครั้ง');
+  transport.disconnect();
+}
+
+/** กันจอดับ เบราว์เซอร์จะปลดเองเมื่อสลับแอป จึงต้องขอใหม่ตอนกลับมา */
+async function holdScreen(current) {
+  try {
+    const lock = await navigator.wakeLock?.request('screen');
+    if (!lock) return;
+    current.lock?.release();
+    current.lock = lock;
+    if (session !== current) lock.release();
+  } catch { /* ไม่รองรับก็ยังใช้ได้ */ }
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && session?.supported) holdScreen(session);
+});
+
+/** everyProtocol = ลองทุกแบบ ไม่ใช่เฉพาะแบบที่เคยต่อได้ */
+async function connectCar(current, everyProtocol = false) {
+  const { elm, transport } = current;
+  const live = () => session === current && current.elm === elm && current.ready;
+  clearTimeout(current.retryTimer);
   $('retry').hidden = true;
   message('');
   step('ecu', '', 'กำลังหาโปรโตคอล');
-  showLink(`${current.transport.name} กำลังต่อกับรถ`);
+  showLink(`${transport.name} กำลังต่อกับรถ`);
   try {
-    const supported = await current.elm.connectEcu((text) => {
-      if (session === current) step('ecu', '', text);
-    }, $('protocol').value, recall('lastProtocol'));
-    remember('lastProtocol', current.elm.protocolName);
-    if (session !== current) return;
+    const mode = current.supported && !everyProtocol ? 'last' : $('protocol').value;
+    const supported = await elm.connectEcu((text) => {
+      if (live()) step('ecu', '', text);
+    }, mode, recall('lastProtocol'));
+    remember('lastProtocol', elm.protocolName);
+    if (!live()) return;
     step('ecu', 'ok', `รองรับ ${supported.size} รายการ`);
-    navigator.wakeLock?.request('screen').then((lock) => {
-      if (session === current) current.lock = lock;
-      else lock.release();
-    }).catch(() => {});
+    holdScreen(current);
     current.supported = supported;
+    current.carTries = 0;
+    noteDrive('car_connected');
     setSensors([...[...FAST, ...SLOW].filter((pid) => supported.has(pid)), 'volt']);
-    const simulated = current.transport instanceof SimulatorTransport;
-    showLink(simulated ? 'ข้อมูลจำลอง ไม่ใช่ค่าจากรถ' : `${current.transport.name} ต่อกับรถแล้ว`, simulated ? 'sim' : 'live');
+    const simulated = transport instanceof SimulatorTransport;
+    showLink(simulated ? 'ข้อมูลจำลอง ไม่ใช่ค่าจากรถ' : `${transport.name} ต่อกับรถแล้ว`, simulated ? 'sim' : 'live');
     setReady(true);
     if (!$('tab-link').hidden) openTab('dash');
-    await poll(current, supported);
+    await poll(current, supported, live);
   } catch (error) {
-    if (session !== current) return;
+    if (!live()) return;
     log('err', error.message);
     step('ecu', 'bad', error.message);
     setReady(false);
     clearValues();
-    showLink(`${current.transport.name} รถไม่ตอบ`);
-    openTab('link');
-    const volts = await current.elm.readVoltage().catch(() => null);
-    if (session !== current) return;
+    showLink(`${transport.name} รถไม่ตอบ`);
+    if (!current.supported) openTab('link');
+    const volts = await elm.readVoltage().catch(() => null);
+    if (!live()) return;
+    if (volts === null && current.supported) {
+      lose(current); // อะแดปเตอร์เองก็เงียบ แปลว่าสัญญาณขาดโดยเบราว์เซอร์ไม่แจ้ง
+      return;
+    }
     show('volt', volts);
-    message(`อะแดปเตอร์ใช้ได้ แต่รถไม่ตอบ${volts ? ` (แรงดันแบต ${volts.toFixed(1)} V)` : ''} ให้สตาร์ตเครื่อง เสียบอะแดปเตอร์ให้แน่น แล้วลองอีกครั้ง`);
+    const suffix = volts ? ` (แรงดันแบต ${volts.toFixed(1)} V)` : '';
     $('retry').hidden = false;
+    current.carTries = (current.carTries ?? 0) + 1;
+    if (current.supported && current.carTries <= CAR_TRIES) {
+      if (current.carTries === 1) noteDrive('car_lost');
+      message(`รถหยุดตอบ${suffix} กำลังลองต่อใหม่ให้เอง ระหว่างนี้ไม่มีการเตือนจากแอป ถ้าดับเครื่องแล้วกดตัดการเชื่อมต่อได้เลย`);
+      current.retryTimer = setTimeout(() => { if (live()) connectCar(current); }, 4000);
+    } else {
+      message(`อะแดปเตอร์ใช้ได้ แต่รถไม่ตอบ${suffix} ให้สตาร์ตเครื่อง เสียบอะแดปเตอร์ให้แน่น แล้วลองอีกครั้ง`);
+    }
   }
 }
 
-async function poll(current, supported) {
+async function poll(current, supported, live) {
   const fast = FAST.filter((pid) => supported.has(pid));
   const slow = [...SLOW.filter((pid) => supported.has(pid)), 'volt'];
   let failures = 0;
-  for (let round = 0; session === current; round++) {
+  for (let round = 0; live(); round++) {
     if (current.scanning) await current.scanning;
     // ค่าที่เปลี่ยนเร็วอ่านทุกรอบ ที่เหลือสลับกันรอบละหนึ่งค่า
     for (const id of [...fast, slow[round % slow.length]]) {
@@ -189,9 +281,10 @@ async function poll(current, supported) {
         if (id !== 'volt') failures = 0;
       } catch (error) {
         if (error.code === 'CLOSED') return;
-        if (++failures >= 8) throw error;
+        failures += error.code === 'TIMEOUT' ? 3 : 1; // เงียบสนิทแปลว่าน่าจะหลุด ไม่ต้องรอนาน
+        if (failures >= 8) throw error;
       }
-      if (session !== current) return;
+      if (!live()) return;
       show(id, value);
     }
   }
@@ -247,7 +340,10 @@ function renderReport(result) {
 
 function finish(text) {
   session?.lock?.release();
+  clearTimeout(session?.retryTimer);
   session = null;
+  saveTrip();
+  useTrip(false);
   clearValues();
   showButtons(false);
   showLink('ยังไม่ได้เชื่อมต่อ');
@@ -279,9 +375,10 @@ document.querySelectorAll('[data-go]').forEach((button) => {
 });
 $('simulate').addEventListener('click', () => start(new SimulatorTransport()));
 $('scan').addEventListener('click', () => scan(session));
-$('retry').addEventListener('click', () => connectCar(session));
+$('retry').addEventListener('click', () => connectCar(session, true));
 $('disconnect').addEventListener('click', () => {
   const { transport } = session;
+  noteDrive('stopped');
   finish('ตัดการเชื่อมต่อแล้ว');
   ['ble', 'elm', 'ecu'].forEach((name) => step(name, '', 'รอ'));
   transport.disconnect();
@@ -307,8 +404,98 @@ $('protocol').value = recall('protocol') ?? 'kwp';
 $('protocol').addEventListener('change', () => remember('protocol', $('protocol').value));
 copyButton('copy', () => logLines.join('\n'));
 copyButton('copy-report', () => reportText);
+copyButton('copy-drive', () => driveFile().text);
+$('save-drive').addEventListener('click', async () => {
+  const { name, text } = driveFile();
+  const file = new File([text], name, { type: 'text/csv' });
+  if (navigator.canShare?.({ files: [file] })) {
+    try {
+      await navigator.share({ files: [file] });
+      return;
+    } catch (error) {
+      if (error.name === 'AbortError') return; // ผู้ใช้ปิดหน้าต่างแชร์เอง
+    }
+  }
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(file);
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
+});
+
+// กดสองครั้งกันพลาด เพราะล้างแล้วเอาคืนไม่ได้
+function pressTwice(id, ask, action) {
+  const button = $(id);
+  const label = button.textContent;
+  let timer = null;
+  const disarm = () => {
+    clearTimeout(timer);
+    timer = null;
+    button.textContent = label;
+  };
+  button.addEventListener('click', () => {
+    if (timer) {
+      action();
+      disarm();
+      return;
+    }
+    button.textContent = ask;
+    timer = setTimeout(disarm, 3000);
+  });
+}
+pressTwice('trip-reset', 'กดอีกครั้ง ล้างบันทึกด้วย', resetTrip);
+window.addEventListener('pagehide', saveTrip);
+
+document.addEventListener('click', unlockSound);
+$('try-sound').addEventListener('click', () => {
+  unlockSound();
+  setTimeout(() => { if (!beep()) message('เบราว์เซอร์นี้เล่นเสียงไม่ได้ ให้ดูคำเตือนบนจอแทน'); }, 200);
+});
+
+/* ---------- ตั้งค่าการเตือน ---------- */
+let alerts;
+try { alerts = readAlerts(JSON.parse(recall('alerts'))); } catch { alerts = readAlerts(null); }
+
+function paintAlerts() {
+  for (const item of $('alerts').children) {
+    const { key } = item.dataset;
+    const { min, max } = ALERTS[key];
+    const { on, limit } = alerts[key];
+    item.querySelector('[role="switch"]').checked = on;
+    item.querySelector('output').textContent = limitText(key, limit);
+    const [less, more] = item.querySelectorAll('button');
+    less.disabled = limit <= min;
+    more.disabled = limit >= max;
+  }
+}
+
+function changeAlerts(next) {
+  alerts = next;
+  remember('alerts', JSON.stringify(alerts));
+  setAlerts(alerts);
+  paintAlerts();
+}
+
+$('alerts').replaceChildren(...Object.entries(ALERTS).map(([key, { name, hint, unit, below }]) => {
+  const item = document.createElement('li');
+  item.dataset.key = key;
+  item.innerHTML = `<label class="switch"><span><b>${name}</b>${hint ? `<small>${hint}</small>` : ''}</span><input type="checkbox" role="switch"></label>
+    <div class="limit"><span>${below ? 'เตือนเมื่อต่ำกว่า' : 'เตือนเมื่อถึง'}</span>
+      <button aria-label="ลดเกณฑ์ ${name}">−</button><span class="now"><output aria-live="polite"></output> <small>${unit}</small></span><button aria-label="เพิ่มเกณฑ์ ${name}">+</button></div>`;
+  item.querySelector('input').addEventListener('change', (event) => {
+    changeAlerts({ ...alerts, [key]: { ...alerts[key], on: event.target.checked } });
+  });
+  item.querySelectorAll('button').forEach((button, i) => button.addEventListener('click', () => {
+    changeAlerts({ ...alerts, [key]: { ...alerts[key], limit: nudge(key, alerts[key].limit, i ? 1 : -1) } });
+  }));
+  return item;
+}));
+pressTwice('alerts-reset', 'กดอีกครั้งเพื่อคืนค่า', () => changeAlerts(readAlerts(null)));
 
 initView();
+setAlerts(alerts);
+paintAlerts();
+choice('sound', (value) => setSound(value === 'on'));
 choice('dial', (value) => { document.documentElement.dataset.dial = value; });
 choice('theme', (value) => {
   document.documentElement.dataset.theme = value;

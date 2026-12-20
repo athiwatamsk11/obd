@@ -1,7 +1,11 @@
 // วาดหน้าปัด ช่องค่า และกราฟ ไม่ยุ่งกับการเชื่อมต่อ
+import { beep, createAlarm } from './alarm.js';
 import { createBoost } from './boost.js';
-import { initCluster, REDLINE, setCluster, setPeak, showSub } from './cluster.js';
+import { initCluster, setCluster, setPeak, setRedline, showSub } from './cluster.js';
 import { PIDS } from './elm327.js';
+import { createRecorder } from './recorder.js';
+import { activeAlert, ALERTS, judge, readAlerts } from './settings.js';
+import { createTrip } from './trip.js';
 
 const $ = (id) => document.getElementById(id);
 const VOLT = { name: 'แรงดันแบต', unit: 'V', digits: 1 };
@@ -11,6 +15,7 @@ const KEEP_MS = 300_000;
 // ช่วงแกนตั้งขั้นต่ำ กันไม่ให้ค่าที่แกว่งเล็กน้อยดูเหมือนเปลี่ยนแรง
 const MIN_SPAN = { rpm: 1000, 'กม./ชม.': 20, '°C': 10, kPa: 20, V: 2, '%': 20, bar: 0.5 };
 
+let alerts = readAlerts(null);
 let sensors = [];
 let boost = createBoost(NaN);
 let peak = 0; // บูสต์สูงสุดตั้งแต่เชื่อมต่อ
@@ -19,22 +24,6 @@ const history = new Map();
 
 const format = (id, value) => (value == null ? '–' : value.toFixed({ volt: 1, boost: 2 }[id] ?? 0));
 
-/** ข้อความใต้ค่า เกณฑ์เป็นค่ากว้าง ๆ ของรถทั่วไป ไม่ใช่สเปกของรุ่นใดรุ่นหนึ่ง */
-export function judge(id, value, rpm) {
-  if (value == null) return ['', ''];
-  if (id === '05') {
-    if (value >= 105) return ['bad', '⚠ สูงกว่าปกติ'];
-    return ['', value < 60 ? 'กำลังอุ่นเครื่อง' : 'ปกติ'];
-  }
-  if (id === 'volt' && rpm != null) {
-    if (rpm < 300) return value < 11.8 ? ['bad', '⚠ แบตอ่อน'] : ['', 'เครื่องดับอยู่'];
-    if (value < 12.6) return ['bad', '⚠ ไฟชาร์จต่ำ'];
-    if (value > 15) return ['bad', '⚠ ไฟชาร์จสูง'];
-    return ['', 'ไฟชาร์จปกติ'];
-  }
-  return null;
-}
-
 /* ---------- แถบรอบเครื่องแบบดิจิทัล ---------- */
 let scaleMax = 0;
 
@@ -42,7 +31,7 @@ function drawScale(max) {
   scaleMax = max;
   // ช่องละ 250 rpm พร้อมเลขพันกำกับ
   let blocks = '';
-  for (let rpm = 250; rpm <= max; rpm += 250) blocks += rpm > REDLINE ? '<i class="red"></i>' : '<i></i>';
+  for (let rpm = 250; rpm <= max; rpm += 250) blocks += rpm > alerts.rpm.limit ? '<i class="red"></i>' : '<i></i>';
   for (let k = 0; k < max / 1000; k++) blocks += `<span style="grid-column: ${k * 4 + 1} / span 4">${k}</span>`;
   $('blocks').innerHTML = blocks;
 }
@@ -68,6 +57,92 @@ export function setSensors(list) {
   buildCharts();
 }
 
+/* ---------- ทริป ---------- */
+let trip = createTrip();
+let keepTrip = true; // ข้อมูลจำลองไม่ปนกับทริปจริง
+let savedAt = 0;
+let unsaved = false; // กันหน้าที่เปิดค้างไว้เฉย ๆ เขียนทับทริปจากอีกหน้า
+
+let recorder = createRecorder(null);
+
+function loadTrip() {
+  try { return JSON.parse(localStorage.getItem('trip')); } catch { return null; }
+}
+
+export function saveTrip() {
+  if (!keepTrip) return;
+  recorder.save();
+  if (!unsaved) return;
+  unsaved = false;
+  try { localStorage.setItem('trip', JSON.stringify(trip.data)); } catch { /* ไม่จำก็ยังใช้ได้ */ }
+}
+
+export function useTrip(simulated) {
+  if (keepTrip && simulated) saveTrip();
+  if (keepTrip === simulated || !simulated) trip = createTrip(simulated ? null : loadTrip());
+  keepTrip = !simulated;
+  if (keepTrip) recorder.load();
+  paintTrip();
+}
+
+export function resetTrip() {
+  trip = createTrip();
+  recorder.clear();
+  unsaved = true;
+  saveTrip();
+  paintTrip();
+}
+
+function paintTrip() {
+  const { km, movingMs, maxSpeed, maxTemp, maxBoost } = trip.data;
+  const minutes = Math.floor(movingMs / 60_000);
+  const texts = {
+    km: km.toFixed(1),
+    time: `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, '0')}`,
+    average: trip.average.toFixed(0),
+    speed: maxSpeed.toFixed(0),
+    temp: maxTemp ? maxTemp.toFixed(0) : '–',
+    boost: maxBoost.toFixed(2),
+  };
+  for (const [key, text] of Object.entries(texts)) $(`trip-${key}`).textContent = text;
+
+  const { seconds, first, last } = recorder.summary();
+  const clock = (s) => new Date(s * 1000).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' });
+  $('drive-info').textContent = seconds
+    ? `${seconds < 60 ? 'ไม่ถึง 1' : Math.floor(seconds / 60)} นาที · ${clock(first)}–${clock(last)}`
+    : 'จะเริ่มเองเมื่อต่อกับรถ';
+  $('drive-actions').hidden = !seconds;
+}
+
+/** จดเหตุการณ์ลงบันทึกการขับ เช่น หลุดหรือต่อกลับได้ */
+export function noteDrive(event) {
+  if (keepTrip) recorder.note(event, Date.now());
+}
+
+export function driveFile() {
+  const day = new Date((recorder.summary().first ?? 0) * 1000);
+  const pad = (n) => String(n).padStart(2, '0');
+  const stamp = `${day.getFullYear()}${pad(day.getMonth() + 1)}${pad(day.getDate())}-${pad(day.getHours())}${pad(day.getMinutes())}`;
+  return { name: `drive-${stamp}.csv`, text: recorder.toCsv() };
+}
+
+let soundOn = true;
+export const setSound = (on) => { soundOn = on; };
+// แต่ละหัวข้อนับแยกกัน ถ้าเตือนพร้อมกันเสียงจะไม่ซ้อน
+const checks = Object.fromEntries(Object.keys(ALERTS).map((key) => [key, createAlarm(() => { if (soundOn) beep(); })]));
+
+/** ใช้เกณฑ์เตือนชุดใหม่ทันที */
+export function setAlerts(next) {
+  const moved = next.rpm.limit !== alerts.rpm.limit;
+  alerts = next;
+  if (moved) {
+    setRedline(alerts.rpm.limit);
+    drawScale(scaleMax);
+  }
+  for (const id of latest.keys()) paint(id);
+  if (!latest.has('0C')) setCluster('0C', null);
+}
+
 export function resetHistory() {
   history.clear();
   latest.clear();
@@ -83,6 +158,18 @@ export function show(id, value) {
   list.push({ t: now, v: value });
   while (list.length && list[0].t < now - KEEP_MS) list.shift();
   paint(id);
+  trip.read(id, value, now);
+  if (keepTrip) recorder.add(id, value, now);
+  if (value) unsaved = true;
+  if (id === '0D') {
+    if (!$('tab-graph').hidden) paintTrip();
+    if (now - savedAt > 5000) {
+      savedAt = now;
+      saveTrip();
+    }
+  }
+  const active = activeAlert(alerts, id, value, latest.get('0C'));
+  for (const key of Object.keys(ALERTS)) if (ALERTS[key].id === id) checks[key](key === active, now);
   if (id === '0B') {
     const before = boost.air;
     const bar = boost.read(value, latest.get('0C'));
@@ -102,16 +189,20 @@ export function clearValues() {
 
 function paint(id) {
   const value = latest.get(id);
+  let [state, note] = judge(alerts, id, value, latest.get('0C')) ?? ['', null];
   if (id === '0C') drawBlocks(value);
   if (id === '0C' || id === '0D') {
-    setCluster(id, value);
-    $(`v-${id}`).textContent = format(id, value);
+    const bad = state === 'bad';
+    setCluster(id, value, bad, note);
+    const output = $(`v-${id}`);
+    output.textContent = format(id, value);
+    output.parentElement.classList.toggle('bad', bad);
+    output.nextElementSibling.textContent = bad ? note : info(id).unit;
     return;
   }
   const tile = $('tiles').querySelector(`[data-id="${id}"]`);
   if (!tile) return;
   tile.querySelector('output').textContent = format(id, value);
-  let [state, note] = judge(id, value, latest.get('0C')) ?? ['', null];
   if (note === null) {
     const seen = history.get(id).filter((p) => p.v != null).map((p) => p.v);
     note = `ต่ำสุด ${format(id, Math.min(...seen))} สูงสุด ${format(id, Math.max(...seen))}`;
@@ -147,6 +238,7 @@ function buildCharts() {
 
 export function drawCharts() {
   if ($('tab-graph').hidden) return;
+  paintTrip();
   const range = Number(document.querySelector('[name="range"]:checked').value) * 1000;
   const ends = [...history.values()].map((list) => list.at(-1)?.t ?? 0);
   const end = Math.max(0, ...ends); // หยุดที่ค่าสุดท้ายเมื่อเลิกเชื่อมต่อ
@@ -206,6 +298,8 @@ function drawChart(chart, start, range) {
 
 export function initView() {
   try { boost = createBoost(Number(localStorage.getItem('air') ?? NaN)); } catch { /* ใช้ความดันมาตรฐาน */ }
+  trip = createTrip(loadTrip());
+  try { recorder = createRecorder(localStorage); } catch { /* เก็บในหน่วยความจำแทน */ }
   initCluster($('cluster'), $('meters'), $('boost'));
   drawScale(6000);
   document.querySelectorAll('[name="range"]').forEach((input) => input.addEventListener('change', drawCharts));
