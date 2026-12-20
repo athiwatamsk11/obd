@@ -14,6 +14,7 @@ const DOME = `${arc(-EDGE, EDGE, 145)}Z`;
 
 const ICONS = {
   temp: '<path d="M-2 -8v9a4 4 0 1 0 4 0v-9a2 2 0 0 0-4 0zM5 -6h4M5 -2h4M-10 8q2.5-2 5 0M5 8q2.5-2 5 0"/>',
+  turbo: '<path d="M9 -8h-9a8 8 0 1 0 8 8v-4h1zM0 -3a3 3 0 1 0 0 6 3 3 0 0 0 0-6z"/>',
   battery: '<path d="M-9-4h18v11h-18zM-6-4v-3h3v3M3-4v-3h3v3M-6 1h4M2 1h4M4-1v4"/>',
 };
 
@@ -21,7 +22,7 @@ const ICONS = {
 export const REDLINE = 4400;
 
 const GAUGES = {
-  tach: { max: 6000, step: 1000, mid: 500, minor: 100, label: (v) => v / 1000, unit: 'x1000r/min', size: 20, red: REDLINE },
+  tach: { max: 6000, step: 1000, mid: 500, minor: 100, label: (v) => v / 1000, unit: 'x1000 rpm', size: 24, red: REDLINE },
   // แถบแดงของความเร็วเป็นการตกแต่งตามแบบ ไม่ใช่ขีดจำกัดของรถ
   speed: { max: 240, step: 20, mid: 10, minor: 2, label: (v) => v, unit: 'km/h', size: 15, red: 180 },
 };
@@ -36,7 +37,7 @@ function gauge(key) {
     const [x2, y2] = at(angleOf(v), { major: 117, mid: 122, minor: 127 }[kind]);
     marks += `<line class="${kind}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`;
     if (kind === 'major') {
-      const [x, y] = at(angleOf(v), 100);
+      const [x, y] = at(angleOf(v) - (v ? 0 : 11), 100); // เลข 0 หลบเข็มตอนรถจอด
       marks += `<text class="num" font-size="${size}" x="${x}" y="${y}">${label(v)}</text>`;
     }
   }
@@ -78,6 +79,7 @@ function gauge(key) {
 const METERS = {
   '05': { min: 50, max: 120, name: 'หม้อน้ำ', unit: '°C', digits: 0, low: 'C', high: 'H', icon: 'temp', ramp: true },
   volt: { min: 10, max: 16, name: 'แบต', unit: 'V', digits: 1, low: '10', high: '16', icon: 'battery' },
+  boost: { min: 0, max: 1.2, name: 'บูสต์เทอร์โบ', unit: 'bar', digits: 2, low: '0', high: '1.2', icon: 'turbo' },
 };
 const BLOCKS = 12;
 
@@ -90,16 +92,17 @@ function meter(id) {
     const height = ramp ? 30 + (i / (BLOCKS - 1)) * 70 : 70;
     blocks += `<i class="${tone}" style="height:${height.toFixed(0)}%"></i>`;
   }
-  return `<div class="meter" data-meter="${id}"><div><svg viewBox="-12 -11 24 22">${ICONS[icon]}</svg><span>${name}</span><b><output>–</output> ${unit}</b></div><div class="scale"><span>${low}</span><div class="cells">${blocks}</div><span>${high}</span></div></div>`;
+  return `<div class="meter" data-meter="${id}"><div><svg viewBox="-12 -11 24 22">${ICONS[icon]}</svg><span>${name}</span><small></small><b><output>–</output> ${unit}</b></div><div class="scale"><span>${low}</span><div class="cells">${blocks}</div><span>${high}</span></div></div>`;
 }
 
 const part = (name, selector) => document.querySelector(`[data-gauge="${name}"] ${selector}`);
 const meterOf = (id) => document.querySelector(`[data-meter="${id}"]`);
 
-export function initCluster(root, meters) {
+export function initCluster(root, meters, boost) {
   root.innerHTML = gauge('tach') + gauge('speed');
-  meters.innerHTML = Object.keys(METERS).map(meter).join('');
-  for (const id of ['0C', '0D', '05', 'volt']) setCluster(id, null);
+  meters.innerHTML = meter('05') + meter('volt');
+  boost.innerHTML = meter('boost');
+  for (const id of ['0C', '0D', ...Object.keys(METERS)]) setCluster(id, null);
 }
 
 /** bad = เกินเกณฑ์เตือน ไฟสัญลักษณ์จะติด */
@@ -114,9 +117,13 @@ export function setCluster(id, value, bad = false) {
   if (!METERS[id]) return;
   const { min, max, digits } = METERS[id];
   meterOf(id).querySelector('output').textContent = value == null ? '–' : value.toFixed(digits);
-  const lit = value == null ? 0 : Math.max(1, Math.round(((value - min) / (max - min)) * BLOCKS));
+  const lit = value == null ? 0 : Math.max(id === 'boost' ? 0 : 1, Math.round(((value - min) / (max - min)) * BLOCKS));
   meterOf(id).querySelectorAll('i').forEach((block, i) => block.classList.toggle('on', i < lit));
   meterOf(id).classList.toggle('bad', bad);
+}
+
+export function setPeak(bar) {
+  meterOf('boost').querySelector('small').textContent = bar == null ? '' : `สูงสุด ${bar.toFixed(2)}`;
 }
 
 /** ซ่อนบาร์ที่รถไม่ส่งค่ามา */

@@ -1,19 +1,23 @@
 // วาดหน้าปัด ช่องค่า และกราฟ ไม่ยุ่งกับการเชื่อมต่อ
-import { initCluster, REDLINE, setCluster, showSub } from './cluster.js';
+import { createBoost } from './boost.js';
+import { initCluster, REDLINE, setCluster, setPeak, showSub } from './cluster.js';
 import { PIDS } from './elm327.js';
 
 const $ = (id) => document.getElementById(id);
 const VOLT = { name: 'แรงดันแบต', unit: 'V', digits: 1 };
-const info = (id) => (id === 'volt' ? VOLT : PIDS[id]);
+const BOOST = { name: 'บูสต์เทอร์โบ', unit: 'bar', digits: 2 };
+const info = (id) => ({ volt: VOLT, boost: BOOST })[id] ?? PIDS[id];
 const KEEP_MS = 300_000;
 // ช่วงแกนตั้งขั้นต่ำ กันไม่ให้ค่าที่แกว่งเล็กน้อยดูเหมือนเปลี่ยนแรง
-const MIN_SPAN = { rpm: 1000, 'กม./ชม.': 20, '°C': 10, kPa: 20, V: 2, '%': 20 };
+const MIN_SPAN = { rpm: 1000, 'กม./ชม.': 20, '°C': 10, kPa: 20, V: 2, '%': 20, bar: 0.5 };
 
 let sensors = [];
+let boost = createBoost(NaN);
+let peak = 0; // บูสต์สูงสุดตั้งแต่เชื่อมต่อ
 const latest = new Map();
 const history = new Map();
 
-const format = (id, value) => (value == null ? '–' : value.toFixed(id === 'volt' ? 1 : 0));
+const format = (id, value) => (value == null ? '–' : value.toFixed({ volt: 1, boost: 2 }[id] ?? 0));
 
 /** ข้อความใต้ค่า เกณฑ์เป็นค่ากว้าง ๆ ของรถทั่วไป ไม่ใช่สเปกของรุ่นใดรุ่นหนึ่ง */
 export function judge(id, value, rpm) {
@@ -49,7 +53,8 @@ function drawBlocks(rpm) {
 }
 
 /* ---------- ค่าและช่อง ---------- */
-export function setSensors(ids) {
+export function setSensors(list) {
+  const ids = list.flatMap((id) => (id === '0B' ? ['boost', '0B'] : id)); // บูสต์คิดจากแรงดันท่อไอดี
   sensors = ids;
   $('tiles').replaceChildren(...ids.filter((id) => id !== '0C' && id !== '0D').map((id) => {
     const item = document.createElement('li');
@@ -59,13 +64,15 @@ export function setSensors(ids) {
     item.querySelector('.unit').textContent = info(id).unit;
     return item;
   }));
-  showSub('05', !ids.length || ids.includes('05'));
+  for (const id of ['05', 'boost']) showSub(id, !ids.length || ids.includes(id));
   buildCharts();
 }
 
 export function resetHistory() {
   history.clear();
   latest.clear();
+  peak = 0;
+  setPeak(null);
 }
 
 export function show(id, value) {
@@ -76,6 +83,13 @@ export function show(id, value) {
   list.push({ t: now, v: value });
   while (list.length && list[0].t < now - KEEP_MS) list.shift();
   paint(id);
+  if (id === '0B') {
+    const before = boost.air;
+    const bar = boost.read(value, latest.get('0C'));
+    if (boost.air !== before) try { localStorage.setItem('air', boost.air); } catch { /* ไม่จำก็ยังใช้ได้ */ }
+    if (bar != null) setPeak(peak = Math.max(peak, bar));
+    show('boost', bar);
+  }
 }
 
 /** ล้างตัวเลขบนหน้าปัด แต่เก็บกราฟไว้ดูย้อนหลังได้ */
@@ -191,7 +205,8 @@ function drawChart(chart, start, range) {
 }
 
 export function initView() {
-  initCluster($('cluster'), $('meters'));
+  try { boost = createBoost(Number(localStorage.getItem('air') ?? NaN)); } catch { /* ใช้ความดันมาตรฐาน */ }
+  initCluster($('cluster'), $('meters'), $('boost'));
   drawScale(6000);
   document.querySelectorAll('[name="range"]').forEach((input) => input.addEventListener('change', drawCharts));
   window.addEventListener('resize', drawCharts);
