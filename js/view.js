@@ -4,6 +4,7 @@ import { createBoost } from './boost.js';
 import { initCluster, setCluster, setPeak, setRedline, showSub } from './cluster.js';
 import { PIDS } from './elm327.js';
 import { feedFace, initFaces, resetFaces, setFace, setFaceRedline, setFaceRows } from './faces.js';
+import { icon } from './icons.js';
 import { createRecorder } from './recorder.js';
 import { initRing, setRing, setRingRedline } from './ring.js';
 import { activeAlert, ALERTS, judge, readAlerts } from './settings.js';
@@ -51,7 +52,7 @@ export function setSensors(list) {
     const item = document.createElement('li');
     item.dataset.id = id;
     item.innerHTML = '<b></b><div><output>–</output> <span class="unit"></span></div><small></small>';
-    item.querySelector('b').textContent = info(id).name;
+    item.querySelector('b').innerHTML = `${icon(id)}${info(id).name}`;
     item.querySelector('.unit').textContent = info(id).unit;
     return item;
   }));

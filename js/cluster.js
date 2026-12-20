@@ -1,4 +1,5 @@
 // เรือนไมล์โดมก้นตัด: แถบแสงมีขีดถี่ เข็มแดงยาว และบาร์น้ำหล่อเย็น/แบตเป็นแท่งสี
+import { icon } from './icons.js';
 
 const C = 150;
 const FROM = -120, SWEEP = 240; // วัดจากแนวตั้งตามเข็มนาฬิกา
@@ -12,11 +13,6 @@ const at = (angle, r) => {
 const arc = (from, to, r) => `M${at(from, r).join(' ')}A${r} ${r} 0 ${to - from > 180 ? 1 : 0} 1 ${at(to, r).join(' ')}`;
 const DOME = `${arc(-EDGE, EDGE, 145)}Z`;
 
-const ICONS = {
-  temp: '<path d="M-2 -8v9a4 4 0 1 0 4 0v-9a2 2 0 0 0-4 0zM5 -6h4M5 -2h4M-10 8q2.5-2 5 0M5 8q2.5-2 5 0"/>',
-  turbo: '<path d="M9 -8h-9a8 8 0 1 0 8 8v-4h1zM0 -3a3 3 0 1 0 0 6 3 3 0 0 0 0-6z"/>',
-  battery: '<path d="M-9-4h18v11h-18zM-6-4v-3h3v3M3-4v-3h3v3M-6 1h4M2 1h4M4-1v4"/>',
-};
 
 const GAUGES = {
   tach: { max: 6000, step: 1000, mid: 500, minor: 100, label: (v) => v / 1000, unit: 'x1000 rpm', size: 24, red: 4400 },
@@ -74,14 +70,14 @@ function gauge(key) {
 }
 
 const METERS = {
-  '05': { min: 50, max: 120, name: 'หม้อน้ำ', unit: '°C', digits: 0, low: 'C', high: 'H', icon: 'temp', ramp: true },
-  volt: { min: 10, max: 16, name: 'แบต', unit: 'V', digits: 1, low: '10', high: '16', icon: 'battery' },
-  boost: { min: 0, max: 1.2, name: 'บูสต์เทอร์โบ', unit: 'bar', digits: 2, low: '0', high: '1.2', icon: 'turbo' },
+  '05': { min: 50, max: 120, name: 'หม้อน้ำ', unit: '°C', digits: 0, low: 'C', high: 'H', ramp: true },
+  volt: { min: 10, max: 16, name: 'แบต', unit: 'V', digits: 1, low: '10', high: '16' },
+  boost: { min: 0, max: 1.2, name: 'บูสต์เทอร์โบ', unit: 'bar', digits: 2, low: '0', high: '1.2' },
 };
 const BLOCKS = 12;
 
 function meter(id) {
-  const { name, unit, min, max, low, high, icon, ramp } = METERS[id];
+  const { name, unit, min, max, low, high, ramp } = METERS[id];
   let blocks = '';
   for (let i = 0; i < BLOCKS; i++) {
     const upto = min + ((i + 1) / BLOCKS) * (max - min);
@@ -89,7 +85,7 @@ function meter(id) {
     const height = ramp ? 30 + (i / (BLOCKS - 1)) * 70 : 70;
     blocks += `<i class="${tone}" style="height:${height.toFixed(0)}%"></i>`;
   }
-  return `<div class="meter" data-meter="${id}"><div><svg viewBox="-12 -11 24 22">${ICONS[icon]}</svg><span>${name}</span><small></small><b><output>–</output> ${unit}</b></div><div class="scale"><span>${low}</span><div class="cells">${blocks}</div><span>${high}</span></div></div>`;
+  return `<div class="meter" data-meter="${id}"><div>${icon(id)}<span>${name}</span><small></small><b><output>–</output> ${unit}</b></div><div class="scale"><span>${low}</span><div class="cells">${blocks}</div><span>${high}</span></div></div>`;
 }
 
 const part = (name, selector) => document.querySelector(`[data-gauge="${name}"] ${selector}`);

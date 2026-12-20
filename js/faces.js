@@ -1,6 +1,7 @@
 // หน้าจอแบบสมาร์ตเกจ แต่ละแบบมีสีของตัวเอง วาดเป็น SVG แล้วอัปเดตเฉพาะส่วนที่เปลี่ยน
 // data-v = ตัวเลข, data-w = ส่วนที่แดงเมื่อเตือน, data-note = หน่วยหรือคำเตือน
 // data-arc, data-needle, data-seg = สิ่งที่ขยับตามค่า
+import { icon, symbol } from './icons.js';
 import { createSprint } from './sprint.js';
 
 const NAMES = {
@@ -70,12 +71,12 @@ const mix = (a, b, share) => `color-mix(in srgb, ${b} ${Math.round(share * 100)}
 
 const cell = (id, color = '') => {
   const [name, unit] = NAMES[id];
-  return `<li data-w="${id}" ${color && `style="--c: ${color}"`}><b>${name}</b><div><output data-v="${id}">--</output> <span>${unit}</span></div><small data-note="${id}" data-unit=""></small></li>`;
+  return `<li data-w="${id}" ${color && `style="--c: ${color}"`}><b>${icon(id)}${name}</b><div><output data-v="${id}">--</output> <span>${unit}</span></div><small data-note="${id}" data-unit=""></small></li>`;
 };
 const mini = (id, options, color) => {
   const s = scale({ id, cx: 75, cy: 72, ...options });
   return `<li class="mini" data-w="${id}">${svg(150, 132, `${s.band(62, 8, '#2a3038')}${s.fill(62, 8, color)}${s.ticks(options.step, 50, 56, '#dfe6ec', 2)}
-    ${readout(id, 75, 84, 38, { gap: 19, small: 14 })}${write(75, 128, 15, NAMES[id][0], 'class="unit"')}`)}</li>`;
+    ${symbol(id, 75, 40, 0.8)}${readout(id, 75, 84, 38, { gap: 19, small: 14 })}${write(75, 128, 15, NAMES[id][0], 'class="unit"')}`)}</li>`;
 };
 
 /* ---------- หน้าจอ ---------- */
@@ -90,7 +91,7 @@ export const FACES = {
       const s = rpmScale();
       return svg(360, 310, `<defs>${gradient(uid, [[0, '#ff2d84'], [1, '#ff9ac4']])}</defs>${s.band(131, 58, '#24121b')}${s.band(131, 58, '#5c1220', red)}${s.fill(131, 58, `url(#${uid})`)}
         ${s.band(164, 3, '#ffd3e5')}${s.ticks(500, 154, 162, '#fff', 2)}${s.ticks(1000, 148, 162, '#fff', 4)}${s.labels(1000, 128, 30, '#fff', thousands)}
-        ${disc(180, 172, 94, '#08070a', '#ff4f9a', 3)}${readout('0D', 180, 198, 88)}${write(180, 300, 16, 'x1000 rpm', 'class="unit"')}`);
+        ${disc(180, 172, 94, '#08070a', '#ff4f9a', 3)}${symbol('0D', 180, 114, 1.2)}${readout('0D', 180, 198, 88)}${symbol('0C', 126, 295, 0.9)}${write(180, 300, 16, 'x1000 rpm', 'class="unit"')}`);
     },
     cells: () => cell('0C', '#ff7d8e') + cell('05', '#ffe14d') + cell('volt', '#5df08a') + cell('boost', '#6fd3ff'),
   },
@@ -101,7 +102,7 @@ export const FACES = {
       return svg(360, 310, `<defs>${gradient(uid, [[0, '#7a3cff'], [0.35, '#2f9bff'], [0.7, '#ffb02e'], [1, '#ff3b30']])}</defs>
         ${s.band(152, 22, `url(#${uid})`, 0, 6000, 'opacity=".28"')}${s.fill(152, 22, `url(#${uid})`)}${s.band(167, 4, '#ff3b30', red)}
         ${s.ticks(250, 130, 138, '#aeb6c2', 1.5)}${s.ticks(1000, 124, 138, '#fff', 4)}${s.labels(1000, 108, 26, '#fff', thousands)}${s.needle(78, 162, 10, '#fff')}
-        ${disc(180, 172, 78, '#0b0c12', '#8f6bff', 3)}${readout('0D', 180, 194, 74, { gap: 22 })}${write(180, 300, 16, 'x1000 rpm', 'class="unit"')}`);
+        ${disc(180, 172, 78, '#0b0c12', '#8f6bff', 3)}${symbol('0D', 180, 118, 1.1)}${readout('0D', 180, 194, 74, { gap: 22 })}${symbol('0C', 126, 295, 0.9)}${write(180, 300, 16, 'x1000 rpm', 'class="unit"')}`);
     },
     cells: () => cell('0C') + mini('volt', { min: 10, max: 16, step: 1 }, '#c58bff') + cell('05') + cell('boost'),
   },
@@ -115,7 +116,7 @@ export const FACES = {
       }
       let labels = '';
       for (let k = 0; k <= 6; k++) labels += write(k === 0 ? 8 : k === 6 ? 350 : 4 + k * 59.2, 230, 20, k, `font-weight="600" ${k * 1000 > red ? 'style="fill: #ff6a5e"' : ''}`);
-      return svg(360, 244, `${readout('0D', 100, 112, 124, { gap: 27, small: 19 })}<g data-seg="0C">${out}</g>${labels}`);
+      return svg(360, 244, `${symbol('0D', 50, 133, 1, 'data-w="0D" data-by')}${readout('0D', 100, 112, 124, { gap: 27, small: 19 })}<g data-seg="0C">${out}</g>${labels}`);
     },
     cells: () => STANDARD.map((id) => cell(id)).join(''),
   },
@@ -124,7 +125,7 @@ export const FACES = {
     main(uid, red) {
       const s = rpmScale();
       return svg(360, 310, `${s.segments(60, 128, 164, 5, (share) => mix('#1c5fe0', '#6ff0ff', share), red)}${s.band(122, 2, '#2d5f8a')}${s.labels(1000, 106, 26, '#d8ecff', thousands)}
-        ${disc(180, 172, 82, '#060b14', '#2f7dff', 2)}${disc(180, 172, 76, 'none', '#123a6b', 5)}${readout('0D', 180, 196, 80)}${write(180, 300, 16, 'x1000 rpm', 'class="unit"')}`);
+        ${disc(180, 172, 82, '#060b14', '#2f7dff', 2)}${disc(180, 172, 76, 'none', '#123a6b', 5)}${symbol('0D', 180, 118, 1.1)}${readout('0D', 180, 196, 80)}${symbol('0C', 126, 295, 0.9)}${write(180, 300, 16, 'x1000 rpm', 'class="unit"')}`);
     },
     cells: () => STANDARD.map((id) => cell(id)).join(''),
   },
@@ -133,9 +134,9 @@ export const FACES = {
     main(uid, red) {
       const s = rpmScale();
       const heat = scale({ id: '05', from: 218, sweep: -76, min: 40, max: 120 });
-      return svg(360, 344, `${s.band(165, 4, '#ff3b30')}${s.band(152, 14, '#3a1012')}${s.band(152, 14, '#c11f1f', red)}${s.ticks(250, 136, 146, '#ff8d84', 1.5)}${s.ticks(1000, 128, 160, '#fff', 4)}
-        ${s.labels(1000, 110, 28, '#fff', thousands)}${s.needle(84, 158, 12, '#ff3b30')}${disc(180, 172, 84, '#0c0708', '#ff3b30', 3)}${readout('0D', 180, 196, 80, { cls: 'gold' })}
-        ${heat.band(150, 10, '#16324a')}${heat.fill(150, 10, '#4db4ff')}${write(64, 318, 15, 'C', 'class="unit"')}${write(296, 318, 15, 'H', 'class="unit"')}${write(180, 342, 15, 'หม้อน้ำ', 'class="unit"')}`);
+      return svg(360, 354, `${s.band(165, 4, '#ff3b30')}${s.band(152, 14, '#3a1012')}${s.band(152, 14, '#c11f1f', red)}${s.ticks(250, 136, 146, '#ff8d84', 1.5)}${s.ticks(1000, 128, 160, '#fff', 4)}
+        ${s.labels(1000, 110, 28, '#fff', thousands)}${s.needle(84, 158, 12, '#ff3b30')}${disc(180, 172, 84, '#0c0708', '#ff3b30', 3)}${symbol('0D', 180, 116, 1.1)}${readout('0D', 180, 196, 80, { cls: 'gold' })}
+        ${heat.band(150, 10, '#16324a')}${heat.fill(150, 10, '#4db4ff')}${write(64, 318, 15, 'C', 'class="unit"')}${write(296, 318, 15, 'H', 'class="unit"')}${symbol('05', 180, 341, 0.95, 'data-w="05"')}`);
     },
     cells: () => STANDARD.map((id) => cell(id)).join(''),
   },
@@ -145,7 +146,7 @@ export const FACES = {
       const s = rpmScale();
       return svg(360, 344, `${disc(180, 172, 168, '#e6e3da', '#8d9299', 5)}${s.band(158, 10, '#f0a51e', Math.max(0, red - 800), red)}${s.band(158, 10, '#d3261c', red)}
         ${s.ticks(200, 150, 162, '#2a2a2a', 1.5)}${s.ticks(1000, 140, 162, '#111', 5)}${s.labels(1000, 120, 32, '#111', thousands)}${s.needle(60, 154, 14, '#d3261c')}
-        ${disc(180, 172, 82, '#14161a', '#9aa0a8', 4)}${readout('0D', 180, 196, 78)}${write(180, 318, 17, 'x1000 rpm', 'style="fill: #3c3f44"')}`);
+        ${disc(180, 172, 82, '#14161a', '#9aa0a8', 4)}${symbol('0D', 180, 118, 1.1)}${readout('0D', 180, 196, 78)}${symbol('0C', 120, 312, 0.9, 'style="stroke: #3c3f44"')}${write(180, 318, 17, 'x1000 rpm', 'style="fill: #3c3f44"')}`);
     },
     cells: () => STANDARD.map((id) => cell(id)).join(''),
   },
@@ -154,7 +155,7 @@ export const FACES = {
     main() {
       const s = scale({ id: '0D', max: 180 });
       return svg(360, 310, `${s.band(150, 26, '#0e2638')}${s.fill(150, 26, '#36c5ff')}${s.band(167, 2, '#8fdcff')}${s.ticks(5, 126, 132, '#7fa8c0', 1.5)}${s.ticks(20, 122, 134, '#fff', 3.5)}
-        ${s.labels(20, 106, 20, '#d8ecff')}${disc(180, 172, 84, '#05090e', '#36c5ff', 2)}${readout('0D', 180, 198, 88)}${write(180, 300, 17, 'ความเร็ว', 'class="unit"')}`);
+        ${s.labels(20, 106, 20, '#d8ecff')}${disc(180, 172, 84, '#05090e', '#36c5ff', 2)}${symbol('0D', 180, 114, 1.2)}${readout('0D', 180, 198, 88)}${write(180, 300, 17, 'ความเร็ว', 'class="unit"')}`);
     },
     cells: () => mini('boost', { min: 0, max: 1.5, step: 0.5 }, '#ffb338') + cell('0C') + cell('05') + cell('volt'),
   },
@@ -164,7 +165,7 @@ export const FACES = {
       const s = scale({ id: '0C', cx: 180, cy: 206, from: -62, sweep: 124, max: 6000 });
       const color = (share) => (share < 0.5 ? mix('#2f8bff', '#48e0c0', share * 2) : mix('#48e0c0', '#ffd23f', share * 2 - 1));
       return svg(360, 270, `${s.segments(48, 160, 190, 5.5, color, red)}${s.band(198, 3, '#59636f')}${s.band(198, 5, '#ff3b30', red)}${s.labels(1000, 143, 22, '#e8eef4', thousands)}
-        ${readout('0D', 180, 194, 112, { gap: 24 })}<g data-w="0C">${write(180, 258, 34, '--', 'data-v="0C" font-weight="700" style="fill: var(--accent)"')}${write(228, 257, 16, 'rpm', 'class="unit" style="text-anchor: start"')}</g>`);
+        ${symbol('0D', 132, 213, 0.9, 'data-w="0D" data-by')}${readout('0D', 180, 194, 112, { gap: 24 })}<g data-w="0C">${symbol('0C', 118, 247, 1)}${write(180, 258, 34, '--', 'data-v="0C" font-weight="700" style="fill: var(--accent)"')}${write(228, 257, 16, 'rpm', 'class="unit" style="text-anchor: start"')}</g>`);
     },
     cells: () => ['05', 'boost', 'volt', '0F'].map((id) => cell(id)).join(''),
   },
@@ -174,7 +175,7 @@ export const FACES = {
       const s = scale({ id: 'boost', max: 1.5 });
       return svg(360, 310, `<defs>${gradient(uid, [[0, '#4b3dff'], [1, '#d08bff']])}</defs>${s.band(146, 34, '#17132e')}${s.fill(146, 34, `url(#${uid})`)}${s.band(167, 3, '#a68bff')}
         ${s.ticks(0.05, 122, 128, '#8f89c0', 1.5)}${s.ticks(0.25, 116, 128, '#fff', 4)}${s.labels(0.5, 98, 24, '#e6e1ff', (v) => v.toFixed(1))}${s.needle(74, 162, 10, '#ffe14d')}
-        ${disc(180, 172, 76, '#07060f', '#a68bff', 2)}${readout('boost', 180, 190, 62, { gap: 24 })}
+        ${disc(180, 172, 76, '#07060f', '#a68bff', 2)}${symbol('boost', 180, 122, 1.2)}${readout('boost', 180, 190, 62, { gap: 24 })}
         <g>${write(180, 282, 15, 'สูงสุด', 'class="unit"')}${write(180, 306, 25, '--', 'data-v="peak" font-weight="700" style="fill: #ffe14d"')}</g>`);
     },
     cells: () => ['0D', '0C', '05', 'volt'].map((id) => cell(id)).join(''),
@@ -192,7 +193,7 @@ export const FACES = {
     main() {
       const s = scale({ id: '0D', max: 100 });
       return svg(360, 310, `${s.band(150, 24, '#0d2b24')}${s.fill(150, 24, '#4ce0b3')}${s.ticks(10, 126, 134, '#fff', 3)}${s.labels(20, 108, 22, '#d6f5ec')}${disc(180, 172, 88, '#050b0a', '#1f6b57', 2)}
-        ${write(180, 192, 76, '--', 'data-v="sprint" font-weight="700"')}${write(180, 218, 17, 'วินาที', 'class="unit"')}${write(180, 296, 20, '', 'data-v="phase" style="fill: var(--accent)"')}`);
+        ${symbol('drive', 180, 114, 1.2)}${write(180, 192, 76, '--', 'data-v="sprint" font-weight="700"')}${write(180, 218, 17, 'วินาที', 'class="unit"')}${write(180, 296, 20, '', 'data-v="phase" style="fill: var(--accent)"')}`);
     },
     cells: () => ['0D', 's60', 'best', '05'].map((id) => cell(id)).join(''),
     foot: 'จอดนิ่งแล้วออกตัว ระบบจับเวลาเอง คลาดได้ราว 0.5 วินาที ใช้ในที่ปิดเท่านั้น',
@@ -272,7 +273,7 @@ function render() {
   }
   const { main, cells, plain, foot } = FACES[current];
   root.className = `f-${current}${plain ? ' plain' : ''}`;
-  const list = rows.map(([id, name, unit]) => `<li data-w="${id}"><b>${name}</b><small data-note="${id}" data-unit=""></small><div><output data-v="${id}">--</output> <span>${unit}</span></div><i data-range="${id}"></i></li>`).join('');
+  const list = rows.map(([id, name, unit]) => `<li data-w="${id}"><b>${icon(id)}${name}</b><small data-note="${id}" data-unit=""></small><div><output data-v="${id}">--</output> <span>${unit}</span></div><i data-range="${id}"></i></li>`).join('');
   root.innerHTML = `${main ? `<div class="f-main">${main(`f${++uid}`, redline)}<time data-v="clock"></time></div>` : ''}
     <div class="f-side"><ul>${current === 'list' ? list || '<li class="none">ต่อกับรถแล้วค่าทั้งหมดจะขึ้นที่นี่</li>' : cells()}</ul>${foot ? `<p>${foot}</p>` : ''}</div>`;
   for (const [id, [value, bad, note]] of values) apply(root, id, value, bad, note);
