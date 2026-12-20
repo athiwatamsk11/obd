@@ -8,6 +8,7 @@
   <title>ทดสอบ OBD ผ่าน BLE</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Kanit:wght@500&amp;family=Saira+Condensed:wght@500;600;700&amp;display=swap" media="print" onload="this.media='all'">
   <script type="module" src="js/app.js"></script>
 </head>
 <body>
@@ -18,6 +19,7 @@
         <legend class="sr">แบบหน้าปัด</legend>
         <label><input type="radio" name="dial" value="needle" checked><span>เข็ม</span></label>
         <label><input type="radio" name="dial" value="digital"><span>ดิจิทัล</span></label>
+        <label><input type="radio" name="dial" value="ring"><span>วง</span></label>
       </fieldset>
     </div>
     <p id="message" role="status"></p>
@@ -27,6 +29,7 @@
     <section id="tab-dash" class="tab">
       <h1 class="sr">หน้าปัด</h1>
       <div id="cluster"></div>
+      <div id="ring"></div>
       <div class="dial">
         <div class="speed"><output id="v-0D">–</output><span>กม./ชม.</span></div>
         <div class="rpm"><output id="v-0C">–</output><span>rpm</span></div>
@@ -131,6 +134,7 @@
         <fieldset>
           <legend class="sr">สีหน้าจอ</legend>
           <label><input type="radio" name="theme" value="amber"><span>อำพัน</span></label>
+          <label><input type="radio" name="theme" value="orange"><span>ส้ม</span></label>
           <label><input type="radio" name="theme" value="blue" checked><span>ฟ้า</span></label>
           <label><input type="radio" name="theme" value="light"><span>สว่าง</span></label>
         </fieldset>

@@ -17,6 +17,10 @@
   --bg: #04070b; --panel: #101822; --line: #2b4055; --text: #ecf2f9; --muted: #9db0c6;
   --accent: #62c8ff; --on-accent: #00202f; --well: #0a0f16; --glow: #22a9c0;
 }
+:root[data-theme="orange"] {
+  --bg: #0f0b0a; --panel: #1d1715; --line: #3a2f2b; --text: #ffffff; --muted: #c9bdb6;
+  --accent: #ff7a1a; --on-accent: #241000; --bad: #ff8f7a; --well: #17110f; --glow: #22a9c0;
+}
 /* สำหรับกลางแดด: สีเน้นเข้มขึ้นให้อ่านออกบนพื้นสว่าง */
 :root[data-theme="light"] {
   color-scheme: light;
@@ -55,7 +59,7 @@ output { font-variant-numeric: tabular-nums; }
 .tab > * { min-width: 0; }
 
 /* เรือนไมล์โดมก้นตัด พื้นดำเสมอ ชุดสีเปลี่ยนเฉพาะแถบแสง */
-#cluster, #meters, #boost { display: none; }
+#cluster, #meters, #boost, #ring { display: none; }
 [data-dial="needle"] .dial { display: none; }
 [data-dial="needle"] #cluster, [data-dial="needle"] .side { display: contents; }
 [data-dial="needle"] #tab-dash { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: .6rem; width: min(100%, 27rem); margin: auto; }
@@ -156,6 +160,51 @@ output { font-variant-numeric: tabular-nums; }
 #tiles .bad small { color: var(--bad); font-weight: 600; }
 #tiles .unit { font-size: 1rem; color: var(--muted); }
 
+/* หน้าปัดวงรอบเครื่อง */
+#dial-mode span { padding: 0 .7rem; }
+[data-dial="ring"] .dial { display: none; }
+[data-dial="ring"] .side { display: contents; }
+[data-dial="ring"] #welcome { order: -1; }
+[data-dial="ring"] #tab-dash { gap: .6rem; width: min(100%, 27rem); margin: auto; grid-template-rows: auto 1fr; min-height: calc(100vh - var(--nav) - 4.75rem); min-height: calc(100dvh - var(--nav) - 4.75rem - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
+[data-dial="ring"] #ring { display: block; }
+#ring svg { display: block; width: 100%; max-height: 52vh; font-family: "Saira Condensed", "Arial Narrow", Kanit, system-ui, sans-serif; }
+#ring path { fill: none; stroke-width: 28; }
+#ring .track { stroke: var(--line); }
+#ring .red { stroke: #8a241d; }
+#ring .value { stroke: var(--accent); stroke-dasharray: 0 2; transition: stroke-dasharray .4s linear; }
+#ring .value.bad { stroke: #ff3b30; }
+#ring line { stroke: var(--text); stroke-width: 3; }
+#ring text { text-anchor: middle; fill: var(--text); font-variant-numeric: tabular-nums; }
+#ring .num { dominant-baseline: central; font-size: 18px; font-weight: 600; fill: var(--muted); }
+#ring .big { font-size: 158px; font-weight: 700; letter-spacing: -3px; }
+#ring .small { font-size: 60px; font-weight: 700; fill: var(--accent); }
+#ring .unit { font-size: 20px; font-weight: 500; fill: var(--muted); }
+#ring .bad text { fill: var(--bad); }
+@media (prefers-reduced-motion: reduce) { #ring .value { transition: none; } }
+[data-dial="ring"] #tiles { gap: .5rem; background: none; border-radius: 0; overflow: visible; }
+[data-dial="ring"] #tiles li { display: none; align-content: center; padding: .5rem .9rem; border-radius: 10px; }
+[data-dial="ring"] #tiles li:nth-child(n) { grid-column: auto; }
+/* สี่ค่าหลักตามแบบที่เลือก ค่าอื่นดูได้ในแท็บทริป */
+[data-dial="ring"] #tiles li:is([data-id="05"], [data-id="volt"], [data-id="boost"], [data-id="0F"]) { display: grid; }
+[data-dial="ring"] #tiles [data-id="05"] { order: 1; }
+[data-dial="ring"] #tiles [data-id="volt"] { order: 2; }
+[data-dial="ring"] #tiles [data-id="boost"] { order: 3; }
+[data-dial="ring"] #tiles [data-id="0F"] { order: 4; }
+[data-dial="ring"] #tiles b { font-size: .95rem; line-height: 1.3; }
+[data-dial="ring"] #tiles output { font: 700 clamp(2.4rem, 7.6vh, 3.9rem)/1.1 "Saira Condensed", "Arial Narrow", system-ui, sans-serif; }
+[data-dial="ring"] #tiles div { white-space: nowrap; }
+[data-dial="ring"] #tiles li:not(.bad) small { display: none; }
+/* ผิดปกติ: แดงทั้งช่อง เห็นได้จากหางตา */
+[data-dial="ring"] #tiles li.bad { background: #a31d16; box-shadow: none; }
+[data-dial="ring"] #tiles li.bad :is(b, small, output, .unit) { color: #fff; }
+
+/* จอเตี้ย เช่น iPhone SE หรือมีแถบของเบราว์เซอร์: ย่อวงให้เห็นครบสี่ช่อง */
+@media (max-height: 720px) and (orientation: portrait) {
+  #ring svg { max-height: 39vh; }
+  [data-dial="ring"] #tiles li { padding: .3rem .8rem; }
+  [data-dial="ring"] #tiles output { font-size: 2.4rem; }
+}
+
 /* กราฟ */
 .head { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
 fieldset { display: flex; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
@@ -245,6 +294,10 @@ nav button:focus-visible { outline-offset: -3px; }
   #boost .meter > div:first-child { flex-wrap: wrap; font-size: .85rem; }
   #boost small { order: 1; width: 100%; }
   #boost small:empty { display: none; }
+  [data-dial="ring"] #tab-dash { width: min(100%, 56rem); grid-template: 1fr / minmax(0, 1.1fr) minmax(0, 1fr); gap: 1rem; }
+  [data-dial="ring"] #welcome { order: 1; align-self: center; }
+  [data-dial="ring"] #tiles { align-self: stretch; }
+  #ring svg { max-height: calc(100vh - var(--nav) - 6rem); }
   #charts { grid-template-columns: 1fr 1fr; }
   #trip { grid-template-columns: repeat(3, 1fr); }
   #tab-scan, #tab-link, #tab-set { width: min(100%, 40rem); margin: auto; }
@@ -269,4 +322,6 @@ nav button:focus-visible { outline-offset: -3px; }
   [data-dial="needle"] :is(#meters, #boost) { padding: .35rem .6rem; }
   [data-dial="needle"] #meters { gap: .3rem; }
   .cells { height: 14px; }
+  [data-dial="ring"] #tab-dash { min-height: calc(100vh - 4.75rem); min-height: calc(100dvh - 4.75rem); }
+  #ring svg { max-height: calc(100vh - 4.75rem); max-height: calc(100dvh - 4.75rem); }
 }
