@@ -2,6 +2,7 @@ import { beep, resumeSound, soundReady, unlockSound, watchSound } from './alarm.
 import { BleTransport, isSupported } from './ble.js';
 import { Elm327 } from './elm327.js';
 import { gallery, showFace } from './faces.js';
+import { createReport, survey } from './report.js';
 import { describe, runScan, toText, verdict } from './scan.js';
 import { ALERTS, limitText, nudge, readAlerts } from './settings.js';
 import { SimulatorTransport } from './simulator.js';
@@ -14,10 +15,13 @@ const FAST = ['0C', '0D'];
 const SLOW = ['05', '5C', '0B', '0F', '10', '04', '11', '2F', '46'];
 
 let reportText = '';
+let lastReport = null;
 let session = null; // { transport, elm } ของการเชื่อมต่อปัจจุบัน
 const logLines = [];
+const report = createReport();
 
 function log(kind, text) {
+  report.add(kind, text);
   const mark = { tx: '→', rx: '←', err: '!', info: '·' }[kind];
   const time = new Date().toTimeString().slice(0, 8);
   logLines.push(`${time} ${mark} ${text.replace(/[\r\n]+/g, ' | ')}`);
@@ -62,6 +66,7 @@ function choice(name, apply) {
 
 function setReady(ready) {
   $('scan').hidden = !ready;
+  $('survey').hidden = !ready;
   $('scan-need').hidden = ready;
 }
 
@@ -99,6 +104,7 @@ function checkBrowser() {
 async function start(transport) {
   const current = { transport };
   session = current;
+  report.start();
   resetHistory();
   useTrip(transport instanceof SimulatorTransport);
   setSensors([]);
@@ -113,6 +119,7 @@ async function start(transport) {
     show('volt', await current.elm.readVoltage().catch(() => null));
   } catch (error) {
     log('err', error.message);
+    keepReport(transport);
     if (session !== current) return;
     step(current.stage, 'bad', 'ไม่ผ่าน');
     finish(`${error.message} ดูรายละเอียดได้ที่บันทึกการสื่อสารในแท็บเชื่อมต่อ`);
@@ -223,7 +230,8 @@ async function connectCar(current, everyProtocol = false) {
   step('ecu', '', 'กำลังหาโปรโตคอล');
   showLink(`${transport.name} กำลังต่อกับรถ`);
   try {
-    const mode = current.supported && !everyProtocol ? 'last' : $('protocol').value;
+    // กดลองใหม่เอง = ลองทุกแบบ เผื่อเป็นรถคนละคันกับที่เลือกไว้
+    const mode = everyProtocol ? 'auto' : current.supported ? 'last' : $('protocol').value;
     const supported = await elm.connectEcu((text) => {
       if (live()) step('ecu', '', text);
     }, mode, recall('lastProtocol'));
@@ -239,10 +247,15 @@ async function connectCar(current, everyProtocol = false) {
     showLink(simulated ? 'ข้อมูลจำลอง ไม่ใช่ค่าจากรถ' : `${transport.name} ต่อกับรถแล้ว`, simulated ? 'sim' : 'live');
     setReady(true);
     if (!$('tab-link').hidden) openTab('dash');
+    if (elm.protocolName !== OWN_CAR && !simulated && !surveyed().includes(carKey(elm, supported))) await runSurvey(current, supported);
+    if (!live()) return;
+    report.live();
     await poll(current, supported, live);
   } catch (error) {
     if (!live()) return;
+    report.paused();
     log('err', error.message);
+    keepReport(transport);
     step('ecu', 'bad', error.message);
     setReady(false);
     clearValues();
@@ -289,6 +302,55 @@ async function poll(current, supported, live) {
       show(id, value);
     }
   }
+}
+
+// รถที่รู้จักดีแล้ว ไม่ต้องสำรวจเอง แต่กดปุ่มเก็บข้อมูลได้
+const OWN_CAR = 'KWP ช้า ECU 13 (9600)';
+const carKey = (elm, supported) => `${elm.protocolName} ${[...supported].sort().join('')}`;
+function surveyed() {
+  try { return JSON.parse(recall('surveyed')) ?? []; } catch { return []; }
+}
+
+async function runSurvey(current, supported) {
+  const { elm, transport } = current;
+  report.paused();
+  const text = await survey(elm, supported, (progress) => {
+    if (session === current) message(`เก็บข้อมูลรถ: ${progress} ระหว่างนี้หน้าปัดหยุดและไม่มีการเตือน`);
+  });
+  report.section(`สำรวจรถ ${new Date().toLocaleTimeString('th-TH')}`, text);
+  if (!(transport instanceof SimulatorTransport)) {
+    remember('surveyed', JSON.stringify([...new Set([...surveyed(), carKey(elm, supported)])].slice(-10)));
+  }
+  keepReport(transport);
+  if (session !== current) return;
+  const done = 'เก็บข้อมูลรถเสร็จแล้ว ส่งไฟล์ได้ที่แท็บเชื่อมต่อ';
+  message(done);
+  setTimeout(() => { if ($('message').textContent === done) message(''); }, 8000);
+}
+
+function buildReport(transport) {
+  const since = new Date(report.started);
+  const pad = (n) => String(n).padStart(2, '0');
+  const from = `${since.getFullYear()}-${pad(since.getMonth() + 1)}-${pad(since.getDate())} ${pad(since.getHours())}:${pad(since.getMinutes())}:${pad(since.getSeconds())}`;
+  const [head, ...rows] = driveFile().text.trim().split('\n');
+  const drive = rows.filter((row) => row.slice(0, 19) >= from).slice(-1800);
+  return report.toText({
+    เวลาเริ่ม: from,
+    อะแดปเตอร์: transport?.name ?? '-',
+    ข้อมูล: transport instanceof SimulatorTransport ? '*** จำลอง ***' : 'จากรถจริง',
+    โปรโตคอลที่เลือก: $('protocol').value,
+    โปรโตคอลที่ต่อได้: session?.elm?.protocolName ?? '-',
+    รุ่นแอป: document.querySelector('script[src*="app.js"]')?.src.split('v=')[1] ?? 'ในเครื่อง',
+    เบราว์เซอร์: navigator.userAgent,
+  }, drive.length ? [head, ...drive].join('\n') : '');
+}
+
+/** เก็บไว้ในเครื่อง ปิดแอปแล้วยังส่งไฟล์ได้ */
+function keepReport(transport = session?.transport) {
+  if (!transport) return;
+  lastReport = buildReport(transport);
+  remember('report', lastReport);
+  $('report-ready').textContent = `บันทึกล่าสุด ${new Date().toLocaleTimeString('th-TH')} ไม่มีเลขตัวถังอยู่ในไฟล์`;
 }
 
 async function scan(current) {
@@ -340,6 +402,7 @@ function renderReport(result) {
 }
 
 function finish(text) {
+  keepReport();
   session?.lock?.release();
   clearTimeout(session?.retryTimer);
   session = null;
@@ -377,6 +440,26 @@ document.querySelectorAll('[data-go]').forEach((button) => {
 $('simulate').addEventListener('click', () => start(new SimulatorTransport()));
 $('scan').addEventListener('click', () => scan(session));
 $('retry').addEventListener('click', () => connectCar(session, true));
+$('survey').addEventListener('click', async () => {
+  const current = session;
+  if (!current?.supported || current.scanning) return;
+  $('survey').disabled = true;
+  $('scan').disabled = true;
+  let done;
+  current.scanning = new Promise((resolve) => { done = resolve; });
+  try {
+    await runSurvey(current, current.supported);
+  } catch (error) {
+    log('err', error.message);
+    if (session === current) message(`เก็บข้อมูลไม่สำเร็จ: ${error.message}`);
+  } finally {
+    current.scanning = null;
+    done();
+    if (session === current && current.ready) report.live();
+    $('survey').disabled = false;
+    $('scan').disabled = false;
+  }
+});
 $('disconnect').addEventListener('click', () => {
   const { transport } = session;
   noteDrive('stopped');
@@ -401,14 +484,25 @@ function copyButton(id, getText) {
     setTimeout(() => { button.textContent = label; }, 2000);
   });
 }
-$('protocol').value = recall('protocol') ?? 'kwp';
+$('protocol').value = recall('protocol') ?? 'auto';
 $('protocol').addEventListener('change', () => remember('protocol', $('protocol').value));
 copyButton('copy', () => logLines.join('\n'));
 copyButton('copy-report', () => reportText);
 copyButton('copy-drive', () => driveFile().text);
-$('save-drive').addEventListener('click', async () => {
+$('save-drive').addEventListener('click', () => {
   const { name, text } = driveFile();
-  const file = new File([text], name, { type: 'text/csv' });
+  shareFile(name, text, 'text/csv');
+});
+$('save-report').addEventListener('click', () => {
+  keepReport();
+  const text = lastReport ?? recall('report');
+  if (!text) { message('ยังไม่มีบันทึก ให้ต่อกับรถก่อนหนึ่งครั้ง'); return; }
+  const start = text.match(/เวลาเริ่ม: (\S+) (\d+):(\d+)/);
+  shareFile(`obd-report-${start ? `${start[1]}-${start[2]}${start[3]}` : 'log'}.txt`, text, 'text/plain');
+});
+
+async function shareFile(name, text, type) {
+  const file = new File([text], name, { type });
   if (navigator.canShare?.({ files: [file] })) {
     try {
       await navigator.share({ files: [file] });
@@ -422,7 +516,7 @@ $('save-drive').addEventListener('click', async () => {
   link.download = name;
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
-});
+}
 
 // กดสองครั้งกันพลาด เพราะล้างแล้วเอาคืนไม่ได้
 function pressTwice(id, ask, action) {
@@ -445,7 +539,7 @@ function pressTwice(id, ask, action) {
   });
 }
 pressTwice('trip-reset', 'กดอีกครั้ง ล้างบันทึกด้วย', resetTrip);
-window.addEventListener('pagehide', saveTrip);
+window.addEventListener('pagehide', () => { saveTrip(); keepReport(); });
 
 document.addEventListener('click', unlockSound);
 // เสียงถูกหยุดโดยไม่มีใครรู้อันตรายกว่าไม่มีเสียง จึงต้องบอกบนจอ

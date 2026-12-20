@@ -3,7 +3,9 @@
 const hex = (n) => Math.max(0, Math.min(255, Math.round(n))).toString(16).toUpperCase().padStart(2, '0');
 
 export class SimulatorTransport {
-  constructor({ latency = 40, ecu = true, only = null, header = null, now = () => performance.now() } = {}) {
+  static defaults = {};
+
+  constructor({ latency = 40, ecu = true, only = null, header = null, now = () => performance.now() } = SimulatorTransport.defaults) {
     Object.assign(this, { latency, ecu, only, header, now });
     this.name = 'ELM327 จำลอง';
     this.start = now();
