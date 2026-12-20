@@ -176,7 +176,7 @@ output { font-variant-numeric: tabular-nums; }
 [data-dial="ring"] #tab-dash { gap: .6rem; width: min(100%, 27rem); margin: auto; grid-template-rows: auto 1fr; min-height: calc(100vh - var(--nav) - 4.75rem); min-height: calc(100dvh - var(--nav) - 4.75rem - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
 [data-dial="ring"] #ring { display: block; }
 #ring svg { display: block; width: 100%; max-height: 52vh; font-family: "Saira Condensed", "Arial Narrow", Kanit, system-ui, sans-serif; }
-#ring path { fill: none; stroke-width: 28; }
+#ring > svg > path { fill: none; stroke-width: 28; }
 #ring .track { stroke: var(--line); }
 #ring .red { stroke: #8a241d; }
 #ring .value { stroke: var(--accent); stroke-dasharray: 0 2; transition: stroke-dasharray .4s linear; }
@@ -205,6 +205,15 @@ output { font-variant-numeric: tabular-nums; }
 /* ผิดปกติ: แดงทั้งช่อง เห็นได้จากหางตา */
 [data-dial="ring"] #tiles li.bad { background: #a31d16; box-shadow: none; }
 [data-dial="ring"] #tiles li.bad :is(b, small, output, .unit) { color: #fff; }
+
+/* สัญลักษณ์ของแต่ละค่า */
+.ico, .sym { fill: none; stroke: var(--c, var(--accent)); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.ico { width: 1.5rem; height: 1.4rem; margin-right: .45rem; vertical-align: -.3rem; }
+.meter .ico { margin: 0; }
+.bad .ico, .sym.bad, .bad .sym { stroke: var(--bad); }
+:is(#face, [data-dial="ring"] #tiles) .bad .ico, .mini.bad .sym { stroke: #fff; }
+/* อยู่ข้างหน่วย: ซ่อนตอนเตือนเพราะคำเตือนยาวกว่าหน่วย */
+[data-by].bad, .bad [data-by] { display: none; }
 
 /* หน้าจอแบบสมาร์ตเกจ */
 [data-face] :is(.dial, #tiles) { display: none; }
@@ -244,7 +253,7 @@ output { font-variant-numeric: tabular-nums; }
 .f-side li.bad { border-color: #fff; background: #a31d16; }
 .f-side li.bad :is(b, small, output, span) { color: #fff; }
 .f-side .mini { padding: .3rem; border: 0; }
-.mini svg { display: block; width: 100%; max-height: 18vh; }
+.mini > svg { display: block; width: 100%; max-height: 18vh; }
 #face .mini.bad text { fill: #fff !important; }
 .f-grid li:first-child { grid-column: 1 / -1; text-align: center; }
 .f-grid li:first-child output { --size: clamp(3rem, 12vh, 6.5rem); line-height: 1; }
@@ -275,6 +284,7 @@ output { font-variant-numeric: tabular-nums; }
   [data-dial="ring"] #tiles output { font-size: 2.4rem; }
   .f-main svg { max-height: 37vh; }
   .f-side li { padding-block: .2rem; }
+  .f-side .ico { height: 1.1rem; vertical-align: -.2rem; }
   .f-side { gap: .35rem; }
   .f-grid li { padding-block: 0; }
   .f-side ul { gap: .4rem; }
@@ -382,7 +392,7 @@ nav button:focus-visible { outline-offset: -3px; }
   .f-grid ul { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .f-grid li:first-child { grid-column: auto; text-align: left; }
   .f-grid li:first-child output { --size: clamp(1.9rem, 6.5vh, 3.6rem); line-height: 1.1; }
-  .mini svg { max-height: 30vh; }
+  .mini > svg { max-height: 30vh; }
   .f-list ul { columns: 2; column-gap: 2rem; }
   .f-list li { break-inside: avoid; }
   #charts { grid-template-columns: 1fr 1fr; }
@@ -415,5 +425,6 @@ nav button:focus-visible { outline-offset: -3px; }
   .f-side li { padding-block: .1rem; }
   .f-side p { font-size: .8rem; }
   .f-side output, .f-grid li:first-child output { --size: clamp(1.8rem, 12vh, 3.4rem); }
+  .f-side .ico { height: 1.1rem; vertical-align: -.2rem; }
   .f-list output { font-size: 1.5rem; }
 }
