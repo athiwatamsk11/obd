@@ -496,7 +496,14 @@ initView();
 setAlerts(alerts);
 paintAlerts();
 choice('sound', (value) => setSound(value === 'on'));
-choice('dial', (value) => { document.documentElement.dataset.dial = value; });
+choice('dial', (value) => {
+  document.documentElement.dataset.dial = value;
+  // แบบวงออกแบบมาคู่กับสีส้ม เปลี่ยนให้เฉพาะครั้งแรก หลังจากนั้นตามที่ผู้ใช้เลือก
+  if (value === 'ring' && !recall('ringSeen')) {
+    remember('ringSeen', '1');
+    document.querySelector('[name="theme"][value="orange"]').click();
+  }
+});
 choice('theme', (value) => {
   document.documentElement.dataset.theme = value;
   document.querySelector('[name="theme-color"]').content = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();

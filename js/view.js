@@ -4,6 +4,7 @@ import { createBoost } from './boost.js';
 import { initCluster, setCluster, setPeak, setRedline, showSub } from './cluster.js';
 import { PIDS } from './elm327.js';
 import { createRecorder } from './recorder.js';
+import { initRing, setRing, setRingRedline } from './ring.js';
 import { activeAlert, ALERTS, judge, readAlerts } from './settings.js';
 import { createTrip } from './trip.js';
 
@@ -137,6 +138,7 @@ export function setAlerts(next) {
   alerts = next;
   if (moved) {
     setRedline(alerts.rpm.limit);
+    setRingRedline(alerts.rpm.limit);
     drawScale(scaleMax);
   }
   for (const id of latest.keys()) paint(id);
@@ -194,6 +196,7 @@ function paint(id) {
   if (id === '0C' || id === '0D') {
     const bad = state === 'bad';
     setCluster(id, value, bad, note);
+    setRing(id, value, bad, note);
     const output = $(`v-${id}`);
     output.textContent = format(id, value);
     output.parentElement.classList.toggle('bad', bad);
@@ -301,6 +304,7 @@ export function initView() {
   trip = createTrip(loadTrip());
   try { recorder = createRecorder(localStorage); } catch { /* เก็บในหน่วยความจำแทน */ }
   initCluster($('cluster'), $('meters'), $('boost'));
+  initRing($('ring'));
   drawScale(6000);
   document.querySelectorAll('[name="range"]').forEach((input) => input.addEventListener('change', drawCharts));
   window.addEventListener('resize', drawCharts);
