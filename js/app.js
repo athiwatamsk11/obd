@@ -1,6 +1,7 @@
-import { beep, unlockSound } from './alarm.js';
+import { beep, resumeSound, soundReady, unlockSound, watchSound } from './alarm.js';
 import { BleTransport, isSupported } from './ble.js';
 import { Elm327 } from './elm327.js';
+import { gallery, showFace } from './faces.js';
 import { describe, runScan, toText, verdict } from './scan.js';
 import { ALERTS, limitText, nudge, readAlerts } from './settings.js';
 import { SimulatorTransport } from './simulator.js';
@@ -447,6 +448,17 @@ pressTwice('trip-reset', 'กดอีกครั้ง ล้างบัน�
 window.addEventListener('pagehide', saveTrip);
 
 document.addEventListener('click', unlockSound);
+// เสียงถูกหยุดโดยไม่มีใครรู้อันตรายกว่าไม่มีเสียง จึงต้องบอกบนจอ
+function paintMuted() {
+  const wanted = document.querySelector('[name="sound"]:checked').value === 'on';
+  $('muted').hidden = !session || !wanted || soundReady();
+}
+watchSound(paintMuted);
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible') return;
+  resumeSound();
+  setTimeout(paintMuted, 800);
+});
 $('try-sound').addEventListener('click', () => {
   unlockSound();
   setTimeout(() => { if (!beep()) message('เบราว์เซอร์นี้เล่นเสียงไม่ได้ ให้ดูคำเตือนบนจอแทน'); }, 200);
@@ -495,9 +507,42 @@ pressTwice('alerts-reset', 'กดอีกครั้งเพื่อคื�
 initView();
 setAlerts(alerts);
 paintAlerts();
-choice('sound', (value) => setSound(value === 'on'));
+choice('sound', (value) => {
+  setSound(value === 'on');
+  paintMuted();
+});
+$('faces').replaceChildren(...gallery());
+const dials = [...document.querySelectorAll('[name="dial"]')];
+const dialAt = () => dials.findIndex((input) => input.checked);
+const stepDial = (by) => dials[(dialAt() + by + dials.length) % dials.length].click();
+// แตะแบบที่เลือกอยู่แล้วก็ต้องกลับไปหน้าปัด จึงฟัง click ไม่ใช่ change
+dials.forEach((input) => input.addEventListener('click', () => openTab('dash')));
+$('dial-prev').addEventListener('click', () => stepDial(-1));
+$('dial-next').addEventListener('click', () => stepDial(1));
+
+// ปัดซ้ายขวาบนหน้าปัดเพื่อเปลี่ยนแบบ
+let touch = null;
+$('tab-dash').addEventListener('touchstart', ({ touches: [{ clientX, clientY }, second] }) => {
+  touch = second ? null : { x: clientX, y: clientY };
+}, { passive: true });
+$('tab-dash').addEventListener('touchend', ({ changedTouches: [{ clientX, clientY }] }) => {
+  if (!touch) return;
+  const dx = clientX - touch.x;
+  if (Math.abs(dx) > 60 && Math.abs(dx) > 2 * Math.abs(clientY - touch.y)) stepDial(dx < 0 ? 1 : -1);
+  touch = null;
+});
+
+const paintBar = () => {
+  document.querySelector('[name="theme-color"]').content = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
+};
 choice('dial', (value) => {
-  document.documentElement.dataset.dial = value;
+  const page = document.documentElement;
+  page.dataset.dial = value;
+  page.style.cssText = showFace(value); // แบบใหม่มีสีของตัวเอง แบบเดิมใช้สีที่เลือกไว้
+  page.toggleAttribute('data-face', Boolean(page.style.cssText));
+  $('dial-name').textContent = dials[dialAt()].parentElement.querySelector('b').textContent;
+  $('dial-count').textContent = `${dialAt() + 1}/${dials.length}`;
+  paintBar();
   // แบบวงออกแบบมาคู่กับสีส้ม เปลี่ยนให้เฉพาะครั้งแรก หลังจากนั้นตามที่ผู้ใช้เลือก
   if (value === 'ring' && !recall('ringSeen')) {
     remember('ringSeen', '1');
@@ -506,7 +551,7 @@ choice('dial', (value) => {
 });
 choice('theme', (value) => {
   document.documentElement.dataset.theme = value;
-  document.querySelector('[name="theme-color"]').content = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
+  paintBar();
 });
 ['ble', 'elm', 'ecu'].forEach((name) => step(name, '', 'รอ'));
 checkBrowser();

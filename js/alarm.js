@@ -1,14 +1,20 @@
 // เสียงเตือน: ต้องเจอค่าผิดปกติสองครั้งติดกัน แล้วเตือนซ้ำทุก 20 วินาทีจนกว่าจะปกติ
+// กลับมาปกติแล้วเกินใหม่ถือเป็นเรื่องใหม่ ต้องเตือนทันที เว้นแค่กันเสียงรัวตอนค่าแกว่งรอบเกณฑ์
 const REPEAT_MS = 20_000;
+const AGAIN_MS = 4_000;
 
+/** play คืน false = เสียงไม่ออก จะลองใหม่ในค่าถัดไป */
 export function createAlarm(play) {
   let hits = 0;
   let played = -Infinity;
+  let sounded = false; // รอบที่ผิดปกติครั้งนี้ดังไปแล้วหรือยัง
   return (bad, now) => {
     hits = bad ? hits + 1 : 0;
-    if (hits < 2 || now - played < REPEAT_MS) return;
+    if (!bad) sounded = false;
+    if (hits < 2 || now - played < (sounded ? REPEAT_MS : AGAIN_MS)) return;
+    if (play() === false) return;
     played = now;
-    play();
+    sounded = true;
   };
 }
 
@@ -19,12 +25,29 @@ let busyUntil = 0;
 export function unlockSound() {
   const Audio = globalThis.AudioContext ?? globalThis.webkitAudioContext;
   if (!Audio) return;
-  context ??= new Audio();
-  if (context.state !== 'running') context.resume().catch(() => {});
+  if (!context) {
+    context = new Audio();
+    context.addEventListener('statechange', () => onState(soundReady()));
+  }
+  resumeSound();
+}
+
+let onState = () => {};
+/** แจ้งเมื่อเสียงพร้อมหรือถูกระบบหยุดไป เช่น มีสายเข้าหรือสลับแอป */
+export const watchSound = (callback) => { onState = callback; };
+export const soundReady = () => context?.state === 'running';
+
+/** ลองเปิดเสียงที่ถูกหยุดไปกลับมาเอง บางครั้งระบบจะยอมต่อเมื่อแตะจอ */
+export function resumeSound() {
+  if (context && !soundReady()) context.resume().catch(() => {});
 }
 
 export function beep() {
-  if (context?.state !== 'running') return false;
+  if (!soundReady()) {
+    resumeSound();
+    onState(false);
+    return false;
+  }
   if (context.currentTime < busyUntil) return true; // กำลังดังอยู่แล้ว
   busyUntil = context.currentTime + 1.5;
   for (let i = 0; i < 3; i++) {

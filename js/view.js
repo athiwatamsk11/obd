@@ -3,6 +3,7 @@ import { beep, createAlarm } from './alarm.js';
 import { createBoost } from './boost.js';
 import { initCluster, setCluster, setPeak, setRedline, showSub } from './cluster.js';
 import { PIDS } from './elm327.js';
+import { feedFace, initFaces, resetFaces, setFace, setFaceRedline, setFaceRows } from './faces.js';
 import { createRecorder } from './recorder.js';
 import { initRing, setRing, setRingRedline } from './ring.js';
 import { activeAlert, ALERTS, judge, readAlerts } from './settings.js';
@@ -56,6 +57,7 @@ export function setSensors(list) {
   }));
   for (const id of ['05', 'boost']) showSub(id, !ids.length || ids.includes(id));
   buildCharts();
+  setFaceRows(ids.map((id) => [id, info(id).name, info(id).unit]));
 }
 
 /* ---------- ทริป ---------- */
@@ -106,6 +108,8 @@ function paintTrip() {
     boost: maxBoost.toFixed(2),
   };
   for (const [key, text] of Object.entries(texts)) $(`trip-${key}`).textContent = text;
+  setFace('km', km);
+  setFace('drive', texts.time);
 
   const { seconds, first, last } = recorder.summary();
   const clock = (s) => new Date(s * 1000).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' });
@@ -130,7 +134,7 @@ export function driveFile() {
 let soundOn = true;
 export const setSound = (on) => { soundOn = on; };
 // แต่ละหัวข้อนับแยกกัน ถ้าเตือนพร้อมกันเสียงจะไม่ซ้อน
-const checks = Object.fromEntries(Object.keys(ALERTS).map((key) => [key, createAlarm(() => { if (soundOn) beep(); })]));
+const checks = Object.fromEntries(Object.keys(ALERTS).map((key) => [key, createAlarm(() => !soundOn || beep())]));
 
 /** ใช้เกณฑ์เตือนชุดใหม่ทันที */
 export function setAlerts(next) {
@@ -139,6 +143,7 @@ export function setAlerts(next) {
   if (moved) {
     setRedline(alerts.rpm.limit);
     setRingRedline(alerts.rpm.limit);
+    setFaceRedline(alerts.rpm.limit);
     drawScale(scaleMax);
   }
   for (const id of latest.keys()) paint(id);
@@ -150,6 +155,8 @@ export function resetHistory() {
   latest.clear();
   peak = 0;
   setPeak(null);
+  setFace('peak', null);
+  resetFaces();
 }
 
 export function show(id, value) {
@@ -161,12 +168,14 @@ export function show(id, value) {
   while (list.length && list[0].t < now - KEEP_MS) list.shift();
   paint(id);
   trip.read(id, value, now);
+  feedFace(id, value, now);
   if (keepTrip) recorder.add(id, value, now);
   if (value) unsaved = true;
   if (id === '0D') {
     if (!$('tab-graph').hidden) paintTrip();
     if (now - savedAt > 5000) {
       savedAt = now;
+      paintTrip();
       saveTrip();
     }
   }
@@ -176,7 +185,10 @@ export function show(id, value) {
     const before = boost.air;
     const bar = boost.read(value, latest.get('0C'));
     if (boost.air !== before) try { localStorage.setItem('air', boost.air); } catch { /* ไม่จำก็ยังใช้ได้ */ }
-    if (bar != null) setPeak(peak = Math.max(peak, bar));
+    if (bar != null) {
+      setPeak(peak = Math.max(peak, bar));
+      setFace('peak', peak);
+    }
     show('boost', bar);
   }
 }
@@ -192,6 +204,7 @@ export function clearValues() {
 function paint(id) {
   const value = latest.get(id);
   let [state, note] = judge(alerts, id, value, latest.get('0C')) ?? ['', null];
+  setFace(id, value, state === 'bad', note);
   if (id === '0C') drawBlocks(value);
   if (id === '0C' || id === '0D') {
     const bad = state === 'bad';
@@ -305,6 +318,7 @@ export function initView() {
   try { recorder = createRecorder(localStorage); } catch { /* เก็บในหน่วยความจำแทน */ }
   initCluster($('cluster'), $('meters'), $('boost'));
   initRing($('ring'));
+  initFaces($('face'));
   drawScale(6000);
   document.querySelectorAll('[name="range"]').forEach((input) => input.addEventListener('change', drawCharts));
   window.addEventListener('resize', drawCharts);
