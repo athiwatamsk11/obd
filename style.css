@@ -50,6 +50,8 @@ header { padding-bottom: 0; }
 #link.sim i { background: var(--accent); border-color: var(--accent); }
 #message { margin: 0 0 .5rem; padding: .6rem .9rem; border-radius: 8px; background: var(--panel); }
 #message:empty { display: none; }
+#muted { width: 100%; margin: 0 0 .5rem; }
+#muted[hidden] { display: none; }
 
 h1, h2 { font-size: 1.25rem; margin: 0; }
 h3 { font-size: .95rem; margin: 1.5rem 0 0; color: var(--muted); font-weight: 500; }
@@ -59,7 +61,7 @@ output { font-variant-numeric: tabular-nums; }
 .tab > * { min-width: 0; }
 
 /* เรือนไมล์โดมก้นตัด พื้นดำเสมอ ชุดสีเปลี่ยนเฉพาะแถบแสง */
-#cluster, #meters, #boost, #ring { display: none; }
+#cluster, #meters, #boost, #ring, #face { display: none; }
 [data-dial="needle"] .dial { display: none; }
 [data-dial="needle"] #cluster, [data-dial="needle"] .side { display: contents; }
 [data-dial="needle"] #tab-dash { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: .6rem; width: min(100%, 27rem); margin: auto; }
@@ -161,7 +163,13 @@ output { font-variant-numeric: tabular-nums; }
 #tiles .unit { font-size: 1rem; color: var(--muted); }
 
 /* หน้าปัดวงรอบเครื่อง */
-#dial-mode span { padding: 0 .7rem; }
+#dial-mode { flex: none; display: flex; align-items: center; }
+#dial-mode button { min-width: 44px; min-height: 44px; padding: 0; border: 0; background: none; color: var(--text); }
+#dial-mode svg { display: block; width: 24px; margin: auto; fill: none; stroke: currentColor; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+#dial-pick { display: grid; width: 7.5rem; line-height: 1.25; text-align: center; }
+#dial-mode b { font-size: .95rem; font-weight: 600; white-space: nowrap; }
+#dial-mode small { font-size: .8rem; color: var(--muted); }
+#link { min-width: 0; flex: 1; line-height: 1.3; }
 [data-dial="ring"] .dial { display: none; }
 [data-dial="ring"] .side { display: contents; }
 [data-dial="ring"] #welcome { order: -1; }
@@ -198,11 +206,79 @@ output { font-variant-numeric: tabular-nums; }
 [data-dial="ring"] #tiles li.bad { background: #a31d16; box-shadow: none; }
 [data-dial="ring"] #tiles li.bad :is(b, small, output, .unit) { color: #fff; }
 
+/* หน้าจอแบบสมาร์ตเกจ */
+[data-face] :is(.dial, #tiles) { display: none; }
+[data-face] .side { display: contents; }
+[data-face] #welcome { order: -1; }
+[data-face] #tab-dash { --room: calc(100vh - var(--nav) - 4.75rem); display: flex; flex-direction: column; align-items: stretch; gap: .6rem; width: min(100%, 27rem); margin: auto; min-height: var(--room); touch-action: pan-y; }
+@supports (height: 100dvh) { [data-face] #tab-dash { --room: calc(100dvh - var(--nav) - 4.75rem - env(safe-area-inset-top) - env(safe-area-inset-bottom)); } }
+[data-face] #face { flex: 1; display: flex; flex-direction: column; gap: .6rem; }
+#face, #faces { font-family: "Chakra Petch", Kanit, system-ui, "Noto Sans Thai", sans-serif; }
+.f-main { position: relative; }
+.f-main time { position: absolute; top: 0; right: 0; color: var(--muted); font-size: 1rem; font-weight: 600; }
+.f-main svg { display: block; width: 100%; max-height: 47vh; }
+:is(#face, #faces) text { text-anchor: middle; fill: var(--text); font-variant-numeric: tabular-nums; }
+:is(#face, #faces) .num { dominant-baseline: central; font-weight: 600; }
+:is(#face, #faces) .unit { fill: var(--muted); font-weight: 500; }
+:is(#face, #faces) .gold [data-v] { fill: #ffd94d; }
+#face g.bad text { fill: #ff7467 !important; font-weight: 700; }
+[data-arc] { stroke-dasharray: 0 2; transition: stroke-dasharray .4s linear; }
+[data-needle] { transition: transform .4s linear; }
+[data-seg] > * { stroke: #252b33; }
+[data-seg] > .red { stroke: #4d1a1a; }
+[data-seg] > .on { stroke: var(--on); }
+[data-seg] > rect { stroke: none; fill: #20262e; }
+[data-seg] > rect.red { fill: #4d1a1a; }
+[data-seg] > rect.on { fill: var(--on); }
+@media (prefers-reduced-motion: reduce) { [data-arc], [data-needle] { transition: none; } }
+.f-side { flex: 1; display: flex; flex-direction: column; gap: .5rem; }
+.f-side p { margin: 0; color: var(--muted); font-size: .9rem; line-height: 1.4; text-align: center; }
+.f-side ul { flex: 1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; margin: 0; padding: 0; list-style: none; }
+.f-side li { container-type: inline-size; display: grid; align-content: center; padding: .4rem .9rem; border-radius: 6px; border-left: 4px solid var(--c, var(--accent)); background: var(--panel); }
+.f-side b { font-size: .95rem; font-weight: 500; line-height: 1.3; color: var(--muted); }
+.f-side div { white-space: nowrap; }
+/* ย่อตามความกว้างช่อง ให้เลขสี่หลักกับหน่วยอยู่ในบรรทัดเดียวเสมอ */
+.f-side output { font-size: min(var(--size, clamp(1.9rem, 6.5vh, 3.6rem)), (100cqw - 2.2rem) / 2.5); line-height: 1.1; font-weight: 700; color: var(--c, var(--text)); }
+.f-side span { color: var(--muted); }
+.f-side small:empty, .f-side li:not(.bad) small { display: none; }
+.f-side li.bad { border-color: #fff; background: #a31d16; }
+.f-side li.bad :is(b, small, output, span) { color: #fff; }
+.f-side .mini { padding: .3rem; border: 0; }
+.mini svg { display: block; width: 100%; max-height: 18vh; }
+#face .mini.bad text { fill: #fff !important; }
+.f-grid li:first-child { grid-column: 1 / -1; text-align: center; }
+.f-grid li:first-child output { --size: clamp(3rem, 12vh, 6.5rem); line-height: 1; }
+.f-list ul { display: block; }
+.f-list li { grid-template-columns: 1fr auto; align-items: baseline; padding: .5rem .2rem; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none; }
+.f-list li.none { display: block; text-align: center; color: var(--muted); }
+.f-list li { container-type: normal; }
+.f-list output { font-size: 1.9rem; color: var(--accent); }
+.f-list :is(i, small) { font-style: normal; font-size: .9rem; color: var(--muted); }
+.f-list li > div { grid-area: 1 / 2 / 3; align-self: center; }
+.f-list li.bad { padding-inline: .6rem; }
+.f-list li.bad i { display: none; }
+
+/* หน้าเลือกหน้าจอ */
+#faces { display: grid; grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr)); gap: .75rem; }
+#faces label { position: relative; display: grid; gap: .4rem; padding: .6rem; border: 2px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--text); text-align: center; cursor: pointer; }
+#faces input { position: absolute; opacity: 0; }
+#faces label:has(:checked) { border-color: var(--accent); }
+#faces :checked ~ b::before { content: "✓ "; color: var(--accent); }
+#faces label:has(:focus-visible) { outline: 3px solid var(--ok); outline-offset: 2px; }
+#faces svg { display: block; width: 100%; height: 7.5rem; }
+#faces b { font-size: .95rem; font-weight: 600; line-height: 1.3; }
+
 /* จอเตี้ย เช่น iPhone SE หรือมีแถบของเบราว์เซอร์: ย่อวงให้เห็นครบสี่ช่อง */
 @media (max-height: 720px) and (orientation: portrait) {
   #ring svg { max-height: 39vh; }
   [data-dial="ring"] #tiles li { padding: .3rem .8rem; }
   [data-dial="ring"] #tiles output { font-size: 2.4rem; }
+  .f-main svg { max-height: 37vh; }
+  .f-side li { padding-block: .2rem; }
+  .f-side { gap: .35rem; }
+  .f-grid li { padding-block: 0; }
+  .f-side ul { gap: .4rem; }
+  .f-side p { font-size: .8rem; }
 }
 
 /* กราฟ */
@@ -298,6 +374,17 @@ nav button:focus-visible { outline-offset: -3px; }
   [data-dial="ring"] #welcome { order: 1; align-self: center; }
   [data-dial="ring"] #tiles { align-self: stretch; }
   #ring svg { max-height: calc(100vh - var(--nav) - 6rem); }
+  [data-face] #tab-dash { width: min(100%, 60rem); }
+  #face:not(.plain) { flex-direction: row; gap: 1rem; }
+  #face .f-main { flex: 1.25; min-width: 0; display: grid; align-content: center; }
+  #face .f-side { min-width: 0; }
+  .f-main svg { max-height: var(--room); }
+  .f-grid ul { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .f-grid li:first-child { grid-column: auto; text-align: left; }
+  .f-grid li:first-child output { --size: clamp(1.9rem, 6.5vh, 3.6rem); line-height: 1.1; }
+  .mini svg { max-height: 30vh; }
+  .f-list ul { columns: 2; column-gap: 2rem; }
+  .f-list li { break-inside: avoid; }
   #charts { grid-template-columns: 1fr 1fr; }
   #trip { grid-template-columns: repeat(3, 1fr); }
   #tab-scan, #tab-link, #tab-set { width: min(100%, 40rem); margin: auto; }
@@ -324,4 +411,9 @@ nav button:focus-visible { outline-offset: -3px; }
   .cells { height: 14px; }
   [data-dial="ring"] #tab-dash { min-height: calc(100vh - 4.75rem); min-height: calc(100dvh - 4.75rem); }
   #ring svg { max-height: calc(100vh - 4.75rem); max-height: calc(100dvh - 4.75rem); }
+  [data-face] #tab-dash { --room: calc(100dvh - 4.25rem - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
+  .f-side li { padding-block: .1rem; }
+  .f-side p { font-size: .8rem; }
+  .f-side output, .f-grid li:first-child output { --size: clamp(1.8rem, 12vh, 3.4rem); }
+  .f-list output { font-size: 1.5rem; }
 }

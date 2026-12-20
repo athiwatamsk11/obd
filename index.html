@@ -7,22 +7,23 @@
   <meta name="robots" content="noindex">
   <title>ทดสอบ OBD ผ่าน BLE</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="style.css">
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Kanit:wght@500&amp;family=Saira+Condensed:wght@500;600;700&amp;display=swap" media="print" onload="this.media='all'">
-  <script type="module" src="js/app.js"></script>
+  <link rel="stylesheet" href="style.css?v=70e22977">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Kanit:wght@500&amp;family=Chakra+Petch:wght@500;600;700&amp;family=Saira+Condensed:wght@500;600;700&amp;display=swap" media="print" onload="this.media='all'">
+  <script type="importmap">{"imports": {"./js/alarm.js": "./js/alarm.js?v=392f5466", "./js/app.js": "./js/app.js?v=048a7893", "./js/ble.js": "./js/ble.js?v=48e02d67", "./js/boost.js": "./js/boost.js?v=db18acfb", "./js/cluster.js": "./js/cluster.js?v=a8cdb03d", "./js/elm327.js": "./js/elm327.js?v=4581f030", "./js/faces.js": "./js/faces.js?v=b3d8e41c", "./js/recorder.js": "./js/recorder.js?v=f7ef5cbf", "./js/ring.js": "./js/ring.js?v=8d1cac3e", "./js/scan.js": "./js/scan.js?v=594398fe", "./js/settings.js": "./js/settings.js?v=b5029b58", "./js/simulator.js": "./js/simulator.js?v=087e80a1", "./js/sprint.js": "./js/sprint.js?v=49d031a0", "./js/trip.js": "./js/trip.js?v=d5d69284", "./js/view.js": "./js/view.js?v=259ab750"}}</script>
+  <script type="module" src="js/app.js?v=048a7893"></script>
 </head>
 <body>
   <header>
     <div class="bar">
       <button id="link" data-go="link"><i aria-hidden="true"></i><span id="device">ยังไม่ได้เชื่อมต่อ</span></button>
-      <fieldset id="dial-mode">
-        <legend class="sr">แบบหน้าปัด</legend>
-        <label><input type="radio" name="dial" value="needle" checked><span>เข็ม</span></label>
-        <label><input type="radio" name="dial" value="digital"><span>ดิจิทัล</span></label>
-        <label><input type="radio" name="dial" value="ring"><span>วง</span></label>
-      </fieldset>
+      <div id="dial-mode">
+        <button id="dial-prev" aria-label="หน้าจอก่อนหน้า"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+        <button id="dial-pick" data-go="faces" aria-label="เลือกหน้าจอ"><b id="dial-name"></b><small id="dial-count"></small></button>
+        <button id="dial-next" aria-label="หน้าจอถัดไป"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+      </div>
     </div>
     <p id="message" role="status"></p>
+    <button id="muted" hidden>เสียงเตือนหยุดอยู่ แตะเพื่อเปิดเสียง</button>
   </header>
 
   <main>
@@ -30,6 +31,7 @@
       <h1 class="sr">หน้าปัด</h1>
       <div id="cluster"></div>
       <div id="ring"></div>
+      <div id="face"></div>
       <div class="dial">
         <div class="speed"><output id="v-0D">–</output><span>กม./ชม.</span></div>
         <div class="rpm"><output id="v-0C">–</output><span>rpm</span></div>
@@ -44,6 +46,12 @@
         <div id="meters"></div>
         <div id="boost"></div>
       </div>
+    </section>
+
+    <section id="tab-faces" class="tab" hidden>
+      <h1>เลือกหน้าจอ</h1>
+      <p class="note">บนหน้าปัด ปัดซ้ายขวาเพื่อเปลี่ยนแบบได้เลย ตัวเลขในภาพเป็นตัวอย่าง</p>
+      <div id="faces" role="radiogroup" aria-label="แบบหน้าจอ"></div>
     </section>
 
     <section id="tab-graph" class="tab" hidden>
@@ -139,6 +147,8 @@
           <label><input type="radio" name="theme" value="light"><span>สว่าง</span></label>
         </fieldset>
       </div>
+      <p class="note">สีนี้ใช้กับแบบเข็ม ดิจิทัล และวง แบบอื่นมีสีของตัวเอง</p>
+      <button data-go="faces">เลือกหน้าจอ</button>
       <h2>การแจ้งเตือน</h2>
       <p class="note">หัวข้อที่เปิดไว้จะขึ้นสีแดงบนหน้าปัดและมีเสียง ตัวเลขเริ่มต้นเป็นค่าทั่วไป ไม่ใช่สเปกของรถคันนี้</p>
       <ul id="alerts"></ul>
