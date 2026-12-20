@@ -1,0 +1,199 @@
+// วาดหน้าปัด ช่องค่า และกราฟ ไม่ยุ่งกับการเชื่อมต่อ
+import { initCluster, REDLINE, setCluster, showSub } from './cluster.js';
+import { PIDS } from './elm327.js';
+
+const $ = (id) => document.getElementById(id);
+const VOLT = { name: 'แรงดันแบต', unit: 'V', digits: 1 };
+const info = (id) => (id === 'volt' ? VOLT : PIDS[id]);
+const KEEP_MS = 300_000;
+// ช่วงแกนตั้งขั้นต่ำ กันไม่ให้ค่าที่แกว่งเล็กน้อยดูเหมือนเปลี่ยนแรง
+const MIN_SPAN = { rpm: 1000, 'กม./ชม.': 20, '°C': 10, kPa: 20, V: 2, '%': 20 };
+
+let sensors = [];
+const latest = new Map();
+const history = new Map();
+
+const format = (id, value) => (value == null ? '–' : value.toFixed(id === 'volt' ? 1 : 0));
+
+/** ข้อความใต้ค่า เกณฑ์เป็นค่ากว้าง ๆ ของรถทั่วไป ไม่ใช่สเปกของรุ่นใดรุ่นหนึ่ง */
+export function judge(id, value, rpm) {
+  if (value == null) return ['', ''];
+  if (id === '05') {
+    if (value >= 105) return ['bad', '⚠ สูงกว่าปกติ'];
+    return ['', value < 60 ? 'กำลังอุ่นเครื่อง' : 'ปกติ'];
+  }
+  if (id === 'volt' && rpm != null) {
+    if (rpm < 300) return value < 11.8 ? ['bad', '⚠ แบตอ่อน'] : ['', 'เครื่องดับอยู่'];
+    if (value < 12.6) return ['bad', '⚠ ไฟชาร์จต่ำ'];
+    if (value > 15) return ['bad', '⚠ ไฟชาร์จสูง'];
+    return ['', 'ไฟชาร์จปกติ'];
+  }
+  return null;
+}
+
+/* ---------- แถบรอบเครื่องแบบดิจิทัล ---------- */
+let scaleMax = 0;
+
+function drawScale(max) {
+  scaleMax = max;
+  // ช่องละ 250 rpm พร้อมเลขพันกำกับ
+  let blocks = '';
+  for (let rpm = 250; rpm <= max; rpm += 250) blocks += rpm > REDLINE ? '<i class="red"></i>' : '<i></i>';
+  for (let k = 0; k < max / 1000; k++) blocks += `<span style="grid-column: ${k * 4 + 1} / span 4">${k}</span>`;
+  $('blocks').innerHTML = blocks;
+}
+
+function drawBlocks(rpm) {
+  if (rpm > 5800 && scaleMax < 8000) drawScale(8000);
+  $('blocks').querySelectorAll('i').forEach((block, i) => { block.classList.toggle('on', (rpm ?? 0) > i * 250); });
+}
+
+/* ---------- ค่าและช่อง ---------- */
+export function setSensors(ids) {
+  sensors = ids;
+  $('tiles').replaceChildren(...ids.filter((id) => id !== '0C' && id !== '0D').map((id) => {
+    const item = document.createElement('li');
+    item.dataset.id = id;
+    item.innerHTML = '<b></b><div><output>–</output> <span class="unit"></span></div><small></small>';
+    item.querySelector('b').textContent = info(id).name;
+    item.querySelector('.unit').textContent = info(id).unit;
+    return item;
+  }));
+  showSub('05', !ids.length || ids.includes('05'));
+  buildCharts();
+}
+
+export function resetHistory() {
+  history.clear();
+  latest.clear();
+}
+
+export function show(id, value) {
+  latest.set(id, value);
+  if (!history.has(id)) history.set(id, []);
+  const list = history.get(id);
+  const now = Date.now();
+  list.push({ t: now, v: value });
+  while (list.length && list[0].t < now - KEEP_MS) list.shift();
+  paint(id);
+}
+
+/** ล้างตัวเลขบนหน้าปัด แต่เก็บกราฟไว้ดูย้อนหลังได้ */
+export function clearValues() {
+  for (const id of ['0C', '0D', ...sensors]) {
+    latest.set(id, null);
+    paint(id);
+  }
+}
+
+function paint(id) {
+  const value = latest.get(id);
+  if (id === '0C') drawBlocks(value);
+  if (id === '0C' || id === '0D') {
+    setCluster(id, value);
+    $(`v-${id}`).textContent = format(id, value);
+    return;
+  }
+  const tile = $('tiles').querySelector(`[data-id="${id}"]`);
+  if (!tile) return;
+  tile.querySelector('output').textContent = format(id, value);
+  let [state, note] = judge(id, value, latest.get('0C')) ?? ['', null];
+  if (note === null) {
+    const seen = history.get(id).filter((p) => p.v != null).map((p) => p.v);
+    note = `ต่ำสุด ${format(id, Math.min(...seen))} สูงสุด ${format(id, Math.max(...seen))}`;
+  }
+  tile.className = state;
+  setCluster(id, value, state === 'bad');
+  tile.querySelector('small').textContent = note;
+}
+
+/* ---------- กราฟ ---------- */
+let pointer = null; // ตำแหน่งที่ชี้ เป็นสัดส่วน 0-1 ใช้ร่วมกันทุกกราฟ
+const LEFT = 44;
+
+function buildCharts() {
+  $('charts').replaceChildren(...sensors.map((id) => {
+    const chart = document.createElement('div');
+    chart.className = 'chart';
+    chart.dataset.id = id;
+    chart.innerHTML = '<div><b></b><output></output></div><svg role="img"></svg><small></small>';
+    chart.querySelector('b').textContent = info(id).name;
+    const svg = chart.querySelector('svg');
+    const move = (event) => {
+      const box = svg.getBoundingClientRect();
+      pointer = Math.min(1, Math.max(0, (event.clientX - box.left - LEFT) / (box.width - LEFT)));
+      drawCharts();
+    };
+    svg.addEventListener('pointerdown', move);
+    svg.addEventListener('pointermove', move);
+    svg.addEventListener('pointerleave', () => { pointer = null; drawCharts(); });
+    return chart;
+  }));
+}
+
+export function drawCharts() {
+  if ($('tab-graph').hidden) return;
+  const range = Number(document.querySelector('[name="range"]:checked').value) * 1000;
+  const ends = [...history.values()].map((list) => list.at(-1)?.t ?? 0);
+  const end = Math.max(0, ...ends); // หยุดที่ค่าสุดท้ายเมื่อเลิกเชื่อมต่อ
+  $('graph-empty').hidden = end > 0;
+  $('charts').hidden = end === 0;
+  for (const chart of $('charts').children) drawChart(chart, end - range, range);
+}
+
+function drawChart(chart, start, range) {
+  const { id } = chart.dataset;
+  const { name, unit } = info(id);
+  const svg = chart.querySelector('svg');
+  const width = svg.clientWidth, height = svg.clientHeight;
+  const points = (history.get(id) ?? []).filter((p) => p.t >= start);
+  const valid = points.filter((p) => p.v != null);
+  const output = chart.querySelector('output');
+  if (!valid.length) {
+    svg.replaceChildren();
+    output.textContent = '–';
+    chart.querySelector('small').textContent = 'ไม่มีข้อมูลในช่วงนี้';
+    return;
+  }
+  const values = valid.map((p) => p.v);
+  const min = Math.min(...values), max = Math.max(...values);
+  const span = Math.max((max - min) * 1.15, MIN_SPAN[unit] ?? (Math.abs(max) * 0.2 || 1));
+  let low = (min + max - span) / 2;
+  if (min >= 0 && low < 0) low = 0;
+  const high = low + span;
+  const x = (t) => LEFT + ((t - start) / range) * (width - LEFT - 6);
+  const y = (v) => 8 + (1 - (v - low) / (high - low)) * (height - 16);
+
+  let path = '';
+  let previous = null;
+  for (const p of points) {
+    if (p.v != null) path += `${previous && p.t - previous.t < 8000 ? 'L' : 'M'}${x(p.t).toFixed(1)} ${y(p.v).toFixed(1)}`;
+    previous = p.v == null ? null : p;
+  }
+  const grid = [high, (low + high) / 2, low].map((v) => `<line class="grid" x1="${LEFT}" x2="${width}" y1="${y(v)}" y2="${y(v)}"/>`
+    + `<text x="${LEFT - 8}" y="${y(v) + 4}" text-anchor="end">${format(id, v)}</text>`).join('');
+
+  let picked = valid.at(-1);
+  let cross = '';
+  let when = '';
+  if (pointer !== null) {
+    const target = start + pointer * range;
+    picked = valid.reduce((a, b) => (Math.abs(b.t - target) < Math.abs(a.t - target) ? b : a));
+    cross = `<line class="cross" x1="${x(picked.t)}" x2="${x(picked.t)}" y1="0" y2="${height}"/>`;
+    when = `${new Date(picked.t).toLocaleTimeString('th-TH')} · `;
+  }
+  svg.innerHTML = `${grid}<path class="series" d="${path}"/>${cross}<circle class="dot" r="4.5" cx="${x(picked.t)}" cy="${y(picked.v)}"/>`;
+  output.textContent = `${when}${format(id, picked.v)} ${unit}`;
+  const average = values.reduce((sum, v) => sum + v, 0) / values.length;
+  const summary = `ต่ำสุด ${format(id, min)} · เฉลี่ย ${format(id, average)} · สูงสุด ${format(id, max)}`;
+  chart.querySelector('small').textContent = summary;
+  svg.setAttribute('aria-label', `${name} ${summary} ${unit}`);
+}
+
+export function initView() {
+  initCluster($('cluster'), $('meters'));
+  drawScale(6000);
+  document.querySelectorAll('[name="range"]').forEach((input) => input.addEventListener('change', drawCharts));
+  window.addEventListener('resize', drawCharts);
+  setInterval(drawCharts, 500);
+}
