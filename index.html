@@ -9,8 +9,8 @@
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="style.css?v=33f067a3">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Kanit:wght@500&amp;family=Chakra+Petch:wght@500;600;700&amp;family=Saira+Condensed:wght@500;600;700&amp;display=swap" media="print" onload="this.media='all'">
-  <script type="importmap">{"imports": {"./js/alarm.js": "./js/alarm.js?v=392f5466", "./js/app.js": "./js/app.js?v=048a7893", "./js/ble.js": "./js/ble.js?v=48e02d67", "./js/boost.js": "./js/boost.js?v=db18acfb", "./js/cluster.js": "./js/cluster.js?v=7603efd9", "./js/elm327.js": "./js/elm327.js?v=4581f030", "./js/faces.js": "./js/faces.js?v=5d307222", "./js/icons.js": "./js/icons.js?v=0d77cf4d", "./js/recorder.js": "./js/recorder.js?v=f7ef5cbf", "./js/ring.js": "./js/ring.js?v=da6affc6", "./js/scan.js": "./js/scan.js?v=594398fe", "./js/settings.js": "./js/settings.js?v=b5029b58", "./js/simulator.js": "./js/simulator.js?v=087e80a1", "./js/sprint.js": "./js/sprint.js?v=49d031a0", "./js/trip.js": "./js/trip.js?v=d5d69284", "./js/view.js": "./js/view.js?v=08a2ee06"}}</script>
-  <script type="module" src="js/app.js?v=048a7893"></script>
+  <script type="importmap">{"imports": {"./js/alarm.js": "./js/alarm.js?v=392f5466", "./js/app.js": "./js/app.js?v=d33694cd", "./js/ble.js": "./js/ble.js?v=48e02d67", "./js/boost.js": "./js/boost.js?v=db18acfb", "./js/cluster.js": "./js/cluster.js?v=7603efd9", "./js/elm327.js": "./js/elm327.js?v=4581f030", "./js/faces.js": "./js/faces.js?v=5d307222", "./js/icons.js": "./js/icons.js?v=0d77cf4d", "./js/recorder.js": "./js/recorder.js?v=f7ef5cbf", "./js/report.js": "./js/report.js?v=f35cd4c9", "./js/ring.js": "./js/ring.js?v=da6affc6", "./js/scan.js": "./js/scan.js?v=594398fe", "./js/settings.js": "./js/settings.js?v=b5029b58", "./js/simulator.js": "./js/simulator.js?v=4fefe649", "./js/sprint.js": "./js/sprint.js?v=49d031a0", "./js/trip.js": "./js/trip.js?v=d5d69284", "./js/view.js": "./js/view.js?v=08a2ee06"}}</script>
+  <script type="module" src="js/app.js?v=d33694cd"></script>
 </head>
 <body>
   <header>
@@ -103,8 +103,8 @@
       <h1>เชื่อมต่อ</h1>
       <label for="protocol">โปรโตคอลของรถ
         <select id="protocol">
-          <option value="kwp">ISO 14230-4 KWP</option>
-          <option value="auto">หาให้อัตโนมัติ</option>
+          <option value="auto">หาให้อัตโนมัติ (รถทุกคัน)</option>
+          <option value="kwp">KWP (Sport Rider)</option>
         </select>
       </label>
       <div class="actions">
@@ -119,6 +119,12 @@
         <li data-step="elm"><b>อะแดปเตอร์ตอบคำสั่ง ELM327</b><span></span></li>
         <li data-step="ecu"><b>รถตอบข้อมูล</b><span></span></li>
       </ol>
+      <h2>บันทึกสำหรับส่งตรวจ</h2>
+      <p id="report-ready" class="note">เก็บให้เองทุกครั้งที่ต่อรถ ต่อไม่ติดก็เก็บ ไม่มีเลขตัวถังอยู่ในไฟล์</p>
+      <div class="actions">
+        <button id="save-report">ส่งไฟล์บันทึก</button>
+        <button id="survey" hidden>เก็บข้อมูลรถใหม่</button>
+      </div>
       <details>
         <summary>บันทึกการสื่อสาร</summary>
         <button id="copy">คัดลอกบันทึก</button>
