@@ -47,7 +47,7 @@ header { padding-bottom: 0; }
 #message { margin: 0 0 .5rem; padding: .6rem .9rem; border-radius: 8px; background: var(--panel); }
 #message:empty { display: none; }
 
-h1 { font-size: 1.25rem; margin: 0; }
+h1, h2 { font-size: 1.25rem; margin: 0; }
 h3 { font-size: .95rem; margin: 1.5rem 0 0; color: var(--muted); font-weight: 500; }
 output { font-variant-numeric: tabular-nums; }
 .note, .empty { color: var(--muted); margin: 0; }
@@ -82,6 +82,7 @@ output { font-variant-numeric: tabular-nums; }
 #meters .meter span { font-size: .85rem; }
 #meters .meter b { grid-column: 2; grid-row: 1 / 3; text-align: right; }
 #meters .scale span { font-size: .8rem; }
+#cluster .bad .value, #cluster .bad .unit { fill: #ff6a55; }
 #cluster .needle path { fill: #f0141e; }
 #cluster .needle .glow { opacity: .7; }
 #cluster .needle { transition: transform .55s ease-out; }
@@ -118,6 +119,7 @@ output { font-variant-numeric: tabular-nums; }
 .rpm { margin-top: .75rem; }
 .rpm output { font-size: 15cqw; line-height: 1.1; font-weight: 600; color: var(--accent); }
 .rpm span { margin-left: .35rem; }
+.dial .bad :is(output, span) { color: var(--bad); }
 #blocks { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 3px; width: 100%; margin-top: .5rem; }
 #blocks i { height: 26px; border-radius: 2px; background: var(--line); }
 #blocks i.red { box-shadow: inset 0 -5px var(--bad); }
@@ -136,7 +138,7 @@ output { font-variant-numeric: tabular-nums; }
 /* ค่าเหล่านี้อยู่ที่บาร์แล้ว ขึ้นในช่องอีกครั้งเฉพาะตอนเตือน */
 [data-dial="needle"] #tiles li:is([data-id="05"], [data-id="volt"], [data-id="boost"]):not(.bad) { display: none; }
 /* ตอนเตือนเป็นแถบบรรทัดเดียว ตัวเลขดูที่บาร์ */
-[data-dial="needle"] #tiles li.bad { grid-column: 1 / -1; grid-template-columns: auto auto; justify-content: space-between; }
+[data-dial="needle"] #tiles li.bad { order: -1; grid-column: 1 / -1; grid-template-columns: auto auto; justify-content: space-between; }
 [data-dial="needle"] #tiles li.bad > div { display: none; }
 [data-dial="needle"] #tiles li.bad small { grid-column: auto; font-size: .95rem; }
 #welcome { text-align: center; }
@@ -161,6 +163,12 @@ fieldset input { position: absolute; opacity: 0; }
 fieldset span { display: grid; place-items: center; min-height: 44px; padding: 0 1rem; cursor: pointer; }
 fieldset input:checked + span { background: var(--line); color: var(--text); font-weight: 600; }
 fieldset input:focus-visible + span { outline: 3px solid var(--ok); outline-offset: -3px; }
+#trip { display: grid; grid-template-columns: 1fr 1fr; gap: .25rem 1.25rem; margin: 0; }
+#trip div { padding: .4rem 0; border-bottom: 1px solid var(--line); }
+#trip dt { color: var(--muted); font-size: .9rem; }
+#trip dd { margin: 0; color: var(--muted); }
+#trip output { color: var(--text); font-size: 1.6rem; line-height: 1.25; font-weight: 600; }
+#drive-actions { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; }
 #charts { display: grid; gap: 1.25rem 2rem; }
 .chart > div { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; }
 .chart b { font-weight: 500; }
@@ -199,6 +207,20 @@ button:focus-visible, select:focus-visible, summary:focus-visible { outline: 3px
 summary { min-height: 44px; display: list-item; align-content: center; cursor: pointer; }
 pre { max-height: 18rem; overflow: auto; margin: .75rem 0 0; padding: .75rem; background: var(--well); border-radius: 8px; font-size: .8rem; white-space: pre-wrap; overflow-wrap: anywhere; }
 
+/* ตั้งค่า */
+#alerts { list-style: none; margin: 0; padding: 0; }
+#alerts li { padding: .75rem 0; border-bottom: 1px solid var(--line); }
+.switch { display: flex; justify-content: space-between; align-items: center; gap: 1rem; min-height: 44px; cursor: pointer; }
+.switch b { display: block; color: var(--text); font-size: 1.05rem; font-weight: 600; }
+.switch small { display: block; font-size: .9rem; line-height: 1.4; }
+.switch input { appearance: none; flex: none; width: 52px; height: 32px; margin: 0; border: 2px solid var(--muted); border-radius: 16px; background: radial-gradient(circle at 14px 50%, var(--muted) 9px, transparent 10px); cursor: pointer; }
+.switch input:checked { border-color: var(--accent); background: radial-gradient(circle at 34px 50%, var(--on-accent) 10px, transparent 11px), var(--accent); }
+.switch input:focus-visible { outline: 3px solid var(--ok); outline-offset: 2px; }
+.limit { display: grid; grid-template-columns: 1fr 48px 7rem 48px; align-items: center; color: var(--muted); }
+.limit button { padding: 0; font-size: 1.5rem; line-height: 1; touch-action: manipulation; }
+.limit .now { text-align: center; white-space: nowrap; }
+.limit output { color: var(--text); font-size: 1.35rem; font-weight: 600; }
+
 /* เมนู */
 nav {
   position: fixed; z-index: 1; inset: auto 0 0; display: flex; justify-content: center;
@@ -224,7 +246,8 @@ nav button:focus-visible { outline-offset: -3px; }
   #boost small { order: 1; width: 100%; }
   #boost small:empty { display: none; }
   #charts { grid-template-columns: 1fr 1fr; }
-  #tab-scan, #tab-link { width: min(100%, 40rem); margin: auto; }
+  #trip { grid-template-columns: repeat(3, 1fr); }
+  #tab-scan, #tab-link, #tab-set { width: min(100%, 40rem); margin: auto; }
 }
 
 /* มือถือวางแนวนอน: ย้ายเมนูไปด้านข้างให้หน้าปัดได้ความสูงเต็มจอ */

@@ -45,7 +45,27 @@
 
     <section id="tab-graph" class="tab" hidden>
       <div class="head">
-        <h1>กราฟ</h1>
+        <h1>ทริปนี้</h1>
+        <button id="trip-reset">เริ่มทริปใหม่</button>
+      </div>
+      <dl id="trip">
+        <div><dt>ระยะทางโดยประมาณ</dt><dd><output id="trip-km">0.0</output> กม.</dd></div>
+        <div><dt>เวลาที่รถวิ่ง</dt><dd><output id="trip-time">0:00</output> ชม.</dd></div>
+        <div><dt>ความเร็วเฉลี่ย</dt><dd><output id="trip-average">0</output> กม./ชม.</dd></div>
+        <div><dt>ความเร็วสูงสุด</dt><dd><output id="trip-speed">0</output> กม./ชม.</dd></div>
+        <div><dt>หม้อน้ำสูงสุด</dt><dd><output id="trip-temp">–</output> °C</dd></div>
+        <div><dt>บูสต์สูงสุด</dt><dd><output id="trip-boost">0.00</output> bar</dd></div>
+      </dl>
+      <div>
+        <h2>บันทึกการขับ</h2>
+        <p id="drive-info" class="note"></p>
+      </div>
+      <div id="drive-actions" hidden>
+        <button id="save-drive">ส่งออกไฟล์</button>
+        <button id="copy-drive">คัดลอกข้อมูล</button>
+      </div>
+      <div class="head">
+        <h2>กราฟ</h2>
         <fieldset>
           <legend class="sr">ช่วงเวลา</legend>
           <label><input type="radio" name="range" value="60" checked><span>1 นาที</span></label>
@@ -88,6 +108,24 @@
         <li data-step="elm"><b>อะแดปเตอร์ตอบคำสั่ง ELM327</b><span></span></li>
         <li data-step="ecu"><b>รถตอบข้อมูล</b><span></span></li>
       </ol>
+      <details>
+        <summary>บันทึกการสื่อสาร</summary>
+        <button id="copy">คัดลอกบันทึก</button>
+        <pre id="log"></pre>
+      </details>
+    </section>
+
+    <section id="tab-set" class="tab" hidden>
+      <h1>ตั้งค่า</h1>
+      <div class="head">
+        <span>เสียงเตือน</span>
+        <fieldset>
+          <legend class="sr">เสียงเตือน</legend>
+          <label><input type="radio" name="sound" value="on" checked><span>เปิด</span></label>
+          <label><input type="radio" name="sound" value="off"><span>ปิด</span></label>
+        </fieldset>
+      </div>
+      <button id="try-sound">ลองฟังเสียงเตือน</button>
       <div class="head">
         <span>สีหน้าจอ</span>
         <fieldset>
@@ -97,19 +135,19 @@
           <label><input type="radio" name="theme" value="light"><span>สว่าง</span></label>
         </fieldset>
       </div>
-      <details>
-        <summary>บันทึกการสื่อสาร</summary>
-        <button id="copy">คัดลอกบันทึก</button>
-        <pre id="log"></pre>
-      </details>
+      <h2>การแจ้งเตือน</h2>
+      <p class="note">หัวข้อที่เปิดไว้จะขึ้นสีแดงบนหน้าปัดและมีเสียง ตัวเลขเริ่มต้นเป็นค่าทั่วไป ไม่ใช่สเปกของรถคันนี้</p>
+      <ul id="alerts"></ul>
+      <button id="alerts-reset">คืนค่าการแจ้งเตือนเริ่มต้น</button>
     </section>
   </main>
 
   <nav aria-label="เมนูหลัก">
     <button data-go="dash" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 18a9 9 0 1 1 16 0M12 14l4-5"/></svg>หน้าปัด</button>
-    <button data-go="graph"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17l5-6 4 3 4-8 5 6M3 21h18"/></svg>กราฟ</button>
+    <button data-go="graph"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17l5-6 4 3 4-8 5 6M3 21h18"/></svg>ทริป</button>
     <button data-go="scan"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM16 16l5 5M8 11l2 2 4-4"/></svg>ตรวจรถ</button>
     <button data-go="link"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3v5M15 3v5M6 8h12v4a6 6 0 0 1-12 0zM12 18v3"/></svg>เชื่อมต่อ</button>
+    <button data-go="set"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9M16 4a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM8 14a3 3 0 1 0 0 6 3 3 0 0 0 0-6z"/></svg>ตั้งค่า</button>
   </nav>
 </body>
 </html>
