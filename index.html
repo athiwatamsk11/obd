@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="th" data-theme="blue" data-dial="needle">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#04070b">
+  <meta name="robots" content="noindex">
+  <title>ทดสอบ OBD ผ่าน BLE</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="js/app.js"></script>
+</head>
+<body>
+  <header>
+    <div class="bar">
+      <button id="link" data-go="link"><i aria-hidden="true"></i><span id="device">ยังไม่ได้เชื่อมต่อ</span></button>
+      <fieldset id="dial-mode">
+        <legend class="sr">แบบหน้าปัด</legend>
+        <label><input type="radio" name="dial" value="needle" checked><span>เข็ม</span></label>
+        <label><input type="radio" name="dial" value="digital"><span>ดิจิทัล</span></label>
+      </fieldset>
+    </div>
+    <p id="message" role="status"></p>
+  </header>
+
+  <main>
+    <section id="tab-dash" class="tab">
+      <h1 class="sr">หน้าปัด</h1>
+      <div id="cluster"></div>
+      <div class="dial">
+        <div class="speed"><output id="v-0D">–</output><span>กม./ชม.</span></div>
+        <div class="rpm"><output id="v-0C">–</output><span>rpm</span></div>
+        <div id="blocks" aria-hidden="true"></div>
+      </div>
+      <div class="side">
+        <div id="welcome">
+          <p>ต่ออะแดปเตอร์ OBD เพื่อดูค่าจากรถ</p>
+          <button id="go-connect" class="primary">เชื่อมต่อรถ</button>
+        </div>
+        <ul id="tiles"></ul>
+        <div id="meters"></div>
+      </div>
+    </section>
+
+    <section id="tab-graph" class="tab" hidden>
+      <div class="head">
+        <h1>กราฟ</h1>
+        <fieldset>
+          <legend class="sr">ช่วงเวลา</legend>
+          <label><input type="radio" name="range" value="60" checked><span>1 นาที</span></label>
+          <label><input type="radio" name="range" value="300"><span>5 นาที</span></label>
+        </fieldset>
+      </div>
+      <p id="graph-empty" class="empty">กราฟจะเริ่มวาดเมื่อรถส่งค่ามา</p>
+      <div id="charts"></div>
+    </section>
+
+    <section id="tab-scan" class="tab" hidden>
+      <h1>ตรวจรถ</h1>
+      <p class="note">อ่านโค้ดปัญหา ข้อมูลรถ และเซ็นเซอร์ทุกตัวที่รถรองรับ ไม่ลบโค้ดและไม่แก้ไขอะไรในรถ</p>
+      <button id="scan" class="primary" hidden>สแกนข้อมูลรถ</button>
+      <p id="scan-need" class="empty">ต่อรถก่อน แล้วปุ่มสแกนจะขึ้นตรงนี้</p>
+      <div id="report" hidden>
+        <p id="verdict"></p>
+        <div id="report-body"></div>
+        <button id="copy-report">คัดลอกผลสแกน</button>
+      </div>
+    </section>
+
+    <section id="tab-link" class="tab" hidden>
+      <h1>เชื่อมต่อ</h1>
+      <label for="protocol">โปรโตคอลของรถ
+        <select id="protocol">
+          <option value="kwp">ISO 14230-4 KWP</option>
+          <option value="auto">หาให้อัตโนมัติ</option>
+        </select>
+      </label>
+      <div class="actions">
+        <button id="connect" class="primary">เชื่อมต่ออะแดปเตอร์</button>
+        <button id="simulate">ลองแบบจำลอง</button>
+        <button id="retry" class="primary" hidden>ลองต่อกับรถอีกครั้ง</button>
+        <button id="disconnect" hidden>ตัดการเชื่อมต่อ</button>
+      </div>
+      <ol id="steps" class="rows">
+        <li data-step="browser"><b>เบราว์เซอร์รองรับ BLE</b><span></span></li>
+        <li data-step="ble"><b>ต่อ BLE กับอะแดปเตอร์</b><span></span></li>
+        <li data-step="elm"><b>อะแดปเตอร์ตอบคำสั่ง ELM327</b><span></span></li>
+        <li data-step="ecu"><b>รถตอบข้อมูล</b><span></span></li>
+      </ol>
+      <div class="head">
+        <span>สีหน้าจอ</span>
+        <fieldset>
+          <legend class="sr">สีหน้าจอ</legend>
+          <label><input type="radio" name="theme" value="amber"><span>อำพัน</span></label>
+          <label><input type="radio" name="theme" value="blue" checked><span>ฟ้า</span></label>
+          <label><input type="radio" name="theme" value="light"><span>สว่าง</span></label>
+        </fieldset>
+      </div>
+      <details>
+        <summary>บันทึกการสื่อสาร</summary>
+        <button id="copy">คัดลอกบันทึก</button>
+        <pre id="log"></pre>
+      </details>
+    </section>
+  </main>
+
+  <nav aria-label="เมนูหลัก">
+    <button data-go="dash" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 18a9 9 0 1 1 16 0M12 14l4-5"/></svg>หน้าปัด</button>
+    <button data-go="graph"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17l5-6 4 3 4-8 5 6M3 21h18"/></svg>กราฟ</button>
+    <button data-go="scan"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM16 16l5 5M8 11l2 2 4-4"/></svg>ตรวจรถ</button>
+    <button data-go="link"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3v5M15 3v5M6 8h12v4a6 6 0 0 1-12 0zM12 18v3"/></svg>เชื่อมต่อ</button>
+  </nav>
+</body>
+</html>
