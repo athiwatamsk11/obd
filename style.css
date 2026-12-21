@@ -193,10 +193,10 @@ output { font-variant-numeric: tabular-nums; }
 [data-dial="ring"] #tiles li { display: none; align-content: center; padding: .5rem .9rem; border-radius: 10px; }
 [data-dial="ring"] #tiles li:nth-child(n) { grid-column: auto; }
 /* สี่ค่าหลักตามแบบที่เลือก ค่าอื่นดูได้ในแท็บทริป */
-[data-dial="ring"] #tiles li:is([data-id="05"], [data-id="volt"], [data-id="boost"], [data-id="0F"]) { display: grid; }
+[data-dial="ring"] #tiles li:is([data-id="05"], [data-id="volt"], .slot, [data-id="0F"]) { display: grid; }
 [data-dial="ring"] #tiles [data-id="05"] { order: 1; }
 [data-dial="ring"] #tiles [data-id="volt"] { order: 2; }
-[data-dial="ring"] #tiles [data-id="boost"] { order: 3; }
+[data-dial="ring"] #tiles .slot { order: 3; }
 [data-dial="ring"] #tiles [data-id="0F"] { order: 4; }
 [data-dial="ring"] #tiles b { font-size: .95rem; line-height: 1.3; }
 [data-dial="ring"] #tiles output { font: 700 clamp(2.4rem, 7.6vh, 3.9rem)/1.1 "Saira Condensed", "Arial Narrow", system-ui, sans-serif; }
@@ -343,6 +343,11 @@ summary { min-height: 44px; display: list-item; align-content: center; cursor: p
 pre { max-height: 18rem; overflow: auto; margin: .75rem 0 0; padding: .75rem; background: var(--well); border-radius: 8px; font-size: .8rem; white-space: pre-wrap; overflow-wrap: anywhere; }
 
 /* ตั้งค่า */
+#car { display: grid; gap: .75rem; }
+#car [type="text"] { width: 100%; min-height: 48px; padding: .5rem .75rem; font: inherit; color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
+#picks { list-style: none; margin: 0; padding: 0; }
+#picks li { border-bottom: 1px solid var(--line); }
+#faces label[hidden], #car label[hidden] { display: none; }
 #alerts { list-style: none; margin: 0; padding: 0; }
 #alerts li { padding: .75rem 0; border-bottom: 1px solid var(--line); }
 .switch { display: flex; justify-content: space-between; align-items: center; gap: 1rem; min-height: 44px; cursor: pointer; }

@@ -7,10 +7,10 @@
   <meta name="robots" content="noindex">
   <title>ทดสอบ OBD ผ่าน BLE</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="style.css?v=33f067a3">
+  <link rel="stylesheet" href="style.css?v=db30030e">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Kanit:wght@500&amp;family=Chakra+Petch:wght@500;600;700&amp;family=Saira+Condensed:wght@500;600;700&amp;display=swap" media="print" onload="this.media='all'">
-  <script type="importmap">{"imports": {"./js/alarm.js": "./js/alarm.js?v=392f5466", "./js/app.js": "./js/app.js?v=d33694cd", "./js/ble.js": "./js/ble.js?v=48e02d67", "./js/boost.js": "./js/boost.js?v=db18acfb", "./js/cluster.js": "./js/cluster.js?v=7603efd9", "./js/elm327.js": "./js/elm327.js?v=4581f030", "./js/faces.js": "./js/faces.js?v=5d307222", "./js/icons.js": "./js/icons.js?v=0d77cf4d", "./js/recorder.js": "./js/recorder.js?v=f7ef5cbf", "./js/report.js": "./js/report.js?v=f35cd4c9", "./js/ring.js": "./js/ring.js?v=da6affc6", "./js/scan.js": "./js/scan.js?v=594398fe", "./js/settings.js": "./js/settings.js?v=b5029b58", "./js/simulator.js": "./js/simulator.js?v=4fefe649", "./js/sprint.js": "./js/sprint.js?v=49d031a0", "./js/trip.js": "./js/trip.js?v=d5d69284", "./js/view.js": "./js/view.js?v=08a2ee06"}}</script>
-  <script type="module" src="js/app.js?v=d33694cd"></script>
+  <script type="importmap">{"imports": {"./js/alarm.js": "./js/alarm.js?v=392f5466", "./js/app.js": "./js/app.js?v=d701f4dd", "./js/ble.js": "./js/ble.js?v=48e02d67", "./js/boost.js": "./js/boost.js?v=db18acfb", "./js/car.js": "./js/car.js?v=710a4ee0", "./js/cluster.js": "./js/cluster.js?v=7b7e1f9d", "./js/elm327.js": "./js/elm327.js?v=4581f030", "./js/faces.js": "./js/faces.js?v=c39900e1", "./js/icons.js": "./js/icons.js?v=0d77cf4d", "./js/recorder.js": "./js/recorder.js?v=edae9839", "./js/report.js": "./js/report.js?v=4092b00a", "./js/ring.js": "./js/ring.js?v=b6111bac", "./js/scan.js": "./js/scan.js?v=594398fe", "./js/settings.js": "./js/settings.js?v=4ff2a877", "./js/simulator.js": "./js/simulator.js?v=4fefe649", "./js/sprint.js": "./js/sprint.js?v=49d031a0", "./js/trip.js": "./js/trip.js?v=d5d69284", "./js/view.js": "./js/view.js?v=7e4d5173"}}</script>
+  <script type="module" src="js/app.js?v=d701f4dd"></script>
 </head>
 <body>
   <header>
@@ -155,8 +155,20 @@
       </div>
       <p class="note">สีนี้ใช้กับแบบเข็ม ดิจิทัล และวง แบบอื่นมีสีของตัวเอง</p>
       <button data-go="faces">เลือกหน้าจอ</button>
+      <h2>รถคันนี้</h2>
+      <p id="car-none" class="note">ต่อกับรถหนึ่งครั้งก่อน แล้วเลือกค่าที่จะแสดงได้ที่นี่ แต่ละคันจำแยกกัน</p>
+      <div id="car" hidden>
+        <label for="car-name">ชื่อรถ <input id="car-name" type="text" maxlength="30" autocomplete="off"></label>
+        <label class="switch"><span><b>มีเทอร์โบ</b><small>ปิดแล้วจะซ่อนบูสต์ทุกหน้าจอ</small></span><input id="car-turbo" type="checkbox" role="switch"></label>
+        <label for="car-slot">ช่องที่ 4 บนหน้าปัด <select id="car-slot"></select></label>
+        <details>
+          <summary>เลือกค่าที่จะอ่าน</summary>
+          <p class="note"><span id="picks-count"></span> ค่าที่เลือกอยู่ในหน้าจอ “รายการค่า” และกราฟ ยิ่งเลือกมาก แต่ละค่ายิ่งอัปเดตช้า <span id="pace"></span></p>
+          <ul id="picks"></ul>
+        </details>
+      </div>
       <h2>การแจ้งเตือน</h2>
-      <p class="note">หัวข้อที่เปิดไว้จะขึ้นสีแดงบนหน้าปัดและมีเสียง ตัวเลขเริ่มต้นเป็นค่าทั่วไป ไม่ใช่สเปกของรถคันนี้</p>
+      <p class="note">หัวข้อที่เปิดไว้จะขึ้นสีแดงบนหน้าปัดและมีเสียง ตัวเลขเริ่มต้นเป็นค่าทั่วไป ไม่ใช่สเปกของรถคันนี้ และจำแยกตามรถ</p>
       <ul id="alerts"></ul>
       <button id="alerts-reset">คืนค่าการแจ้งเตือนเริ่มต้น</button>
     </section>
