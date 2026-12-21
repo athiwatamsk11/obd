@@ -15,17 +15,17 @@
 }
 :root[data-theme="blue"] {
   --bg: #04070b; --panel: #101822; --line: #2b4055; --text: #ecf2f9; --muted: #9db0c6;
-  --accent: #62c8ff; --on-accent: #00202f; --well: #0a0f16; --glow: #22a9c0;
+  --accent: #1fb6ff; --on-accent: #00202f; --well: #0a0f16; --glow: #00c8e8;
 }
 :root[data-theme="orange"] {
   --bg: #0f0b0a; --panel: #1d1715; --line: #3a2f2b; --text: #ffffff; --muted: #c9bdb6;
-  --accent: #ff7a1a; --on-accent: #241000; --bad: #ff8f7a; --well: #17110f; --glow: #22a9c0;
+  --accent: #ff7800; --on-accent: #241000; --bad: #ff8f7a; --well: #17110f; --glow: #00c8e8;
 }
 /* สำหรับกลางแดด: สีเน้นเข้มขึ้นให้อ่านออกบนพื้นสว่าง */
 :root[data-theme="light"] {
   color-scheme: light;
   --bg: #f1f4f2; --panel: #ffffff; --line: #bccac5; --text: #14201f; --muted: #4a5d58;
-  --accent: #9c5200; --on-accent: #ffffff; --ok: #12693a; --bad: #b3261e; --well: #e4eae7; --glow: #22a9c0;
+  --accent: #9c5200; --on-accent: #ffffff; --ok: #12693a; --bad: #b3261e; --well: #e4eae7; --glow: #00c8e8;
 }
 
 * { box-sizing: border-box; }
@@ -90,8 +90,6 @@ output { font-variant-numeric: tabular-nums; }
 #cluster .bad .value, #cluster .bad .unit { fill: #ff6a55; }
 #cluster .needle path { fill: #f0141e; }
 #cluster .needle .glow { opacity: .7; }
-#cluster .needle { transition: transform var(--glide, .55s) ease-out; }
-@media (prefers-reduced-motion: reduce) { #cluster .needle { transition: none; } }
 
 /* จอ LCD: พื้นดำกรอบฟ้า ใช้กับช่องค่าและบาร์ */
 [data-dial="needle"] :is(#tiles, #meters, #boost) {
@@ -117,7 +115,7 @@ output { font-variant-numeric: tabular-nums; }
 .cells .on { background: #f4f8fa; }
 .cells .on.cool { background: #8fd14a; }
 .cells .on.warm { background: #ffb52e; }
-.cells .on.hot, .meter.bad .on { background: #ff3b30; }
+.cells .on.hot, .meter.bad .on { background: #ff2418; }
 
 /* หน้าปัดดิจิทัล */
 .dial { display: grid; justify-items: center; width: min(100%, 27rem); margin: auto; padding: .5rem 0; container-type: inline-size; text-align: center; }
@@ -132,8 +130,8 @@ output { font-variant-numeric: tabular-nums; }
 #blocks { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 3px; width: 100%; margin-top: .5rem; }
 #blocks i { height: 46px; border-radius: 2px; background: var(--line); }
 #blocks i.red { box-shadow: inset 0 -5px var(--bad); }
-#blocks i.on { background: var(--accent); }
-#blocks i.red.on { background: var(--bad); }
+#blocks i.on { background: color-mix(in srgb, var(--accent) var(--lit, 100%), var(--line)); }
+#blocks i.red.on { background: color-mix(in srgb, var(--bad) var(--lit, 100%), var(--line)); }
 #blocks span { grid-row: 2; color: var(--muted); font-size: .85rem; text-align: left; }
 
 /* ช่องค่าแบบจอ LCD: ชื่อซ้าย ค่าขวา และโชว์คำอธิบายเฉพาะตอนมีปัญหา */
@@ -181,11 +179,10 @@ output { font-variant-numeric: tabular-nums; }
 [data-dial="ring"] #ring { display: block; }
 #ring svg { display: block; width: 100%; max-height: 52vh; font-family: "Saira Condensed", "Arial Narrow", Kanit, system-ui, sans-serif; }
 #ring > svg > path { fill: none; stroke-width: 20; }
-#ring .mark { stroke: var(--text); stroke-width: 5; transform-origin: 179px 179px; }
 #ring .track { stroke: var(--line); }
-#ring .red { stroke: #8a241d; }
-#ring .value { stroke: var(--accent); stroke-dasharray: 0 2; transition: stroke-dasharray var(--glide, .4s) linear; }
-#ring .value.bad { stroke: #ff3b30; }
+#ring .red { stroke: #c21a10; }
+#ring .value { stroke: var(--accent); stroke-dasharray: 0 2; }
+#ring .value.bad { stroke: #ff2418; }
 #ring line { stroke: var(--text); stroke-width: 3; }
 #ring text { text-anchor: middle; fill: var(--text); font-variant-numeric: tabular-nums; }
 #ring .num { dominant-baseline: central; font-size: 18px; font-weight: 600; fill: var(--muted); }
@@ -193,7 +190,6 @@ output { font-variant-numeric: tabular-nums; }
 #ring .small { font-size: 52px; font-weight: 700; fill: var(--accent); }
 #ring .unit { font-size: 20px; font-weight: 500; fill: var(--muted); }
 #ring .bad text { fill: var(--bad); }
-@media (prefers-reduced-motion: reduce) { #ring .value { transition: none; } }
 [data-dial="ring"] #tiles { gap: .5rem; background: none; border-radius: 0; overflow: visible; }
 [data-dial="ring"] #tiles li { display: none; align-content: center; padding: .5rem .9rem; border-radius: 10px; }
 [data-dial="ring"] #tiles li:nth-child(n) { grid-column: auto; }
@@ -236,15 +232,13 @@ output { font-variant-numeric: tabular-nums; }
 :is(#face, #faces) .unit { fill: var(--muted); font-weight: 500; }
 :is(#face, #faces) .gold [data-v] { fill: #ffd94d; }
 #face g.bad text { fill: #ff7467 !important; font-weight: 700; }
-[data-arc] { stroke-dasharray: 0 2; transition: stroke-dasharray var(--glide, .4s) linear; }
-[data-needle] { transition: transform var(--glide, .4s) linear; }
+[data-arc] { stroke-dasharray: 0 2; }
 [data-seg] > * { stroke: #252b33; }
-[data-seg] > .red { stroke: #4d1a1a; }
-[data-seg] > .on { stroke: var(--on); }
+[data-seg] > .red { stroke: #661010; }
+[data-seg] > .on { stroke: color-mix(in srgb, var(--on) var(--lit, 100%), #252b33); }
 [data-seg] > rect { stroke: none; fill: #20262e; }
-[data-seg] > rect.red { fill: #4d1a1a; }
-[data-seg] > rect.on { fill: var(--on); }
-@media (prefers-reduced-motion: reduce) { [data-arc], [data-needle] { transition: none; } }
+[data-seg] > rect.red { fill: #661010; }
+[data-seg] > rect.on { stroke: none; fill: color-mix(in srgb, var(--on) var(--lit, 100%), #20262e); }
 .f-side { flex: 1; display: flex; flex-direction: column; gap: .5rem; }
 .f-side p { margin: 0; color: var(--muted); font-size: .9rem; line-height: 1.4; text-align: center; }
 .f-side ul { flex: 1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; margin: 0; padding: 0; list-style: none; }
@@ -304,19 +298,17 @@ output { font-variant-numeric: tabular-nums; }
 .bad .level > i { background: #fff; }
 [data-dial="needle"] #tiles .level { display: none; }
 
-/* รอบเข้าเขตแดง: ทั้งวงแดง และขีดค่าสูงสุดล่าสุด */
+/* รอบเข้าเขตแดง: ทั้งวงแดง */
 .alarm { opacity: 0; transition: opacity .15s; }
 .over .alarm { opacity: .85; }
-.over [data-seg="0C"] .on { --on: #ff3b30 !important; }
+.over [data-seg="0C"] .on { --on: #ff2418 !important; }
 #face.over [data-v="0C"], #tab-dash.over #ring .small { fill: #ff5a4e !important; color: #ff5a4e; }
 #face.over .ink [data-v="0C"] { fill: #a3140c !important; }
-.over #cluster [data-gauge="tach"] .beam { stop-color: #ff3b30; }
-.over #ring .value { stroke: #ff3b30; }
+.over #cluster [data-gauge="tach"] .beam { stop-color: #ff2418; }
+.over #ring .value { stroke: #ff2418; }
 .over #blocks i.on { background: var(--bad); }
 .mark { transition: opacity .3s; }
 .mark.off { opacity: 0; }
-[data-seg] > rect.held { fill: #fff; }
-#blocks i.held { background: var(--text); }
 .running .time text { fill: var(--accent); }
 
 /* หน้าเลือกหน้าจอ */
