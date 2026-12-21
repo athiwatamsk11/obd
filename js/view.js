@@ -25,7 +25,11 @@ let peak = 0; // บูสต์สูงสุดตั้งแต่เชื
 const latest = new Map();
 const history = new Map();
 
-const format = (id, value) => (value == null ? '–' : value.toFixed({ volt: 1, boost: 2 }[id] ?? 0));
+const format = (id, value) => (value == null ? '–' : value.toFixed({ volt: 1, boost: 2, '0C': 0 }[id] ?? PIDS[id]?.digits ?? 0));
+
+let dialMax = 6000;
+let hasBoost = true; // ใช้ค่าของรถคันล่าสุดจนกว่าจะบอกใหม่
+let slotNow = 'boost';
 
 /* ---------- แถบรอบเครื่องแบบดิจิทัล ---------- */
 let scaleMax = 0;
@@ -45,20 +49,24 @@ function drawBlocks(rpm) {
 }
 
 /* ---------- ค่าและช่อง ---------- */
-export function setSensors(list) {
-  const ids = list.flatMap((id) => (id === '0B' ? ['boost', '0B'] : id)); // บูสต์คิดจากแรงดันท่อไอดี
+export function setSensors(list, { boost: turbo = hasBoost, slot = slotNow } = {}) {
+  hasBoost = turbo;
+  slotNow = slot;
+  const ids = list.flatMap((id) => (id === '0B' && turbo ? ['boost', '0B'] : id)); // บูสต์คิดจากแรงดันท่อไอดี
   sensors = ids;
   $('tiles').replaceChildren(...ids.filter((id) => id !== '0C' && id !== '0D').map((id) => {
     const item = document.createElement('li');
     item.dataset.id = id;
+    item.classList.toggle('slot', id === slot);
     item.innerHTML = '<b></b><div><output>–</output> <span class="unit"></span></div><small></small>';
     item.querySelector('b').innerHTML = `${icon(id)}${info(id).name}`;
     item.querySelector('.unit').textContent = info(id).unit;
     return item;
   }));
-  for (const id of ['05', 'boost']) showSub(id, !ids.length || ids.includes(id));
+  for (const id of ['05', 'boost']) showSub(id, ids.length ? ids.includes(id) : id !== 'boost' || turbo);
   buildCharts();
-  setFaceRows(ids.map((id) => [id, info(id).name, info(id).unit]));
+  setFaceRows(ids.map((id) => [id, info(id).name, info(id).unit]), slot);
+  ids.forEach((id) => { if (latest.has(id)) paint(id); });
 }
 
 /* ---------- ทริป ---------- */
@@ -138,17 +146,19 @@ export const setSound = (on) => { soundOn = on; };
 const checks = Object.fromEntries(Object.keys(ALERTS).map((key) => [key, createAlarm(() => !soundOn || beep())]));
 
 /** ใช้เกณฑ์เตือนชุดใหม่ทันที */
-export function setAlerts(next) {
-  const moved = next.rpm.limit !== alerts.rpm.limit;
+export function setAlerts(next, max = 6000) {
+  const moved = next.rpm.limit !== alerts.rpm.limit || max !== dialMax;
   alerts = next;
+  dialMax = max;
   if (moved) {
-    setRedline(alerts.rpm.limit);
-    setRingRedline(alerts.rpm.limit);
-    setFaceRedline(alerts.rpm.limit);
-    drawScale(scaleMax);
+    setRedline(alerts.rpm.limit, max);
+    setRingRedline(alerts.rpm.limit, max);
+    setFaceRedline(alerts.rpm.limit, max);
+    drawScale(max);
   }
   for (const id of latest.keys()) paint(id);
   if (!latest.has('0C')) setCluster('0C', null);
+  if (!latest.has('0D')) setRing('0D', null);
 }
 
 export function resetHistory() {
@@ -182,7 +192,7 @@ export function show(id, value) {
   }
   const active = activeAlert(alerts, id, value, latest.get('0C'));
   for (const key of Object.keys(ALERTS)) if (ALERTS[key].id === id) checks[key](key === active, now);
-  if (id === '0B') {
+  if (id === '0B' && hasBoost) {
     const before = boost.air;
     const bar = boost.read(value, latest.get('0C'));
     if (boost.air !== before) try { localStorage.setItem('air', boost.air); } catch { /* ไม่จำก็ยังใช้ได้ */ }
@@ -224,7 +234,7 @@ function paint(id) {
     const seen = history.get(id).filter((p) => p.v != null).map((p) => p.v);
     note = `ต่ำสุด ${format(id, Math.min(...seen))} สูงสุด ${format(id, Math.max(...seen))}`;
   }
-  tile.className = state;
+  tile.classList.toggle('bad', state === 'bad');
   setCluster(id, value, state === 'bad');
   tile.querySelector('small').textContent = note;
 }

@@ -1,7 +1,8 @@
 // หน้าปัดวงรอบเครื่อง: วงนอกเป็นรอบ ข้างในเป็นตัวเลขความเร็วและรอบ
 import { symbol } from './icons.js';
 
-const C = 179, R = 162, MAX = 6000;
+const C = 179, R = 162;
+let MAX = 6000;
 const FROM = -135, SWEEP = 270; // วัดจากแนวตั้งตามเข็มนาฬิกา
 const at = (angle, r) => {
   const a = ((angle - 90) * Math.PI) / 180;
@@ -15,6 +16,10 @@ let root = null;
 
 export function initRing(element) {
   root = element;
+  draw(4400);
+}
+
+function draw(redline) {
   let marks = '';
   for (let k = 0; k <= MAX / 1000; k++) {
     const angle = angleOf(k * 1000);
@@ -26,12 +31,13 @@ export function initRing(element) {
     <path class="value" pathLength="1" d="${arc(FROM, FROM + SWEEP)}"/>${marks}
     <g data-ring="0D"><text class="big" x="${C}" y="208">--</text><text class="unit" x="${C}" y="236">${UNITS['0D']}</text>${symbol('0D', 129, 230, 1, 'data-by')}</g>
     <g data-ring="0C"><text class="small" x="${C}" y="296">--</text><text class="unit" x="${C}" y="319">${UNITS['0C']}</text>${symbol('0C', 143, 313, 0.9, 'data-by')}</g></svg>`;
-  setRingRedline(4400);
+  root.querySelector('.red').setAttribute('d', arc(angleOf(redline), FROM + SWEEP));
   setRing('0C', null);
 }
 
-export function setRingRedline(rpm) {
-  root.querySelector('.red').setAttribute('d', arc(angleOf(rpm), FROM + SWEEP));
+export function setRingRedline(rpm, max) {
+  MAX = max;
+  draw(rpm);
 }
 
 export function setRing(id, value, bad = false, note = '') {

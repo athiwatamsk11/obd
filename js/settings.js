@@ -6,7 +6,7 @@ export const ALERTS = {
   chargeHigh: { id: 'volt', engine: true, name: 'ไฟชาร์จสูง', hint: 'ขณะเครื่องติด', unit: 'V', limit: 15, min: 14.4, max: 16, step: 0.1, on: true, warn: 'ไฟชาร์จถึง' },
   battery: { id: 'volt', engine: false, below: true, name: 'แบตอ่อน', hint: 'ขณะเครื่องดับ', unit: 'V', limit: 11.8, min: 11, max: 12.6, step: 0.1, on: true, warn: 'แบตต่ำกว่า' },
   boost: { id: 'boost', name: 'บูสต์เทอร์โบสูง', hint: 'ยังไม่มีค่าจากสเปกรถ ตั้งตามที่ช่างแนะนำ', unit: 'bar', limit: 1, min: 0.3, max: 1.5, step: 0.05, on: false, warn: 'บูสต์ถึง' },
-  rpm: { id: '0C', name: 'รอบเครื่องสูง', hint: 'แถบแดงบนวัดรอบเริ่มที่ตัวเลขนี้ด้วย แม้ปิดการเตือน', unit: 'rpm', limit: 4400, min: 3000, max: 5500, step: 100, on: false, warn: 'ถึง' },
+  rpm: { id: '0C', name: 'รอบเครื่องสูง', hint: 'แถบแดงบนวัดรอบเริ่มที่ตัวเลขนี้ด้วย แม้ปิดการเตือน', unit: 'rpm', limit: 4400, min: 3000, max: 7500, step: 100, on: false, warn: 'ถึง' },
   speed: { id: '0D', name: 'ความเร็วเกิน', unit: 'กม./ชม.', limit: 120, min: 40, max: 200, step: 5, on: false, warn: 'ถึง' },
 };
 

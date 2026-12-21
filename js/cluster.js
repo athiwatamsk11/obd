@@ -117,8 +117,9 @@ export function setCluster(id, value, bad = false, note = '') {
   meterOf(id).classList.toggle('bad', bad);
 }
 
-/** ย้ายจุดเริ่มแถบแดงบนวัดรอบ */
-export function setRedline(rpm) {
+/** ย้ายจุดเริ่มแถบแดงและช่วงของวัดรอบ */
+export function setRedline(rpm, max) {
+  GAUGES.tach.max = max;
   GAUGES.tach.red = rpm;
   document.querySelector('[data-gauge="tach"]').outerHTML = gauge('tach');
 }

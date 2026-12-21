@@ -1,6 +1,7 @@
 import { beep, resumeSound, soundReady, unlockSound, watchSound } from './alarm.js';
 import { BleTransport, isSupported } from './ble.js';
-import { Elm327 } from './elm327.js';
+import { carKey, choices, dialOf, FAST, MAX_PICKS, newCar, slotChoices, slotOf, slowList } from './car.js';
+import { Elm327, PIDS } from './elm327.js';
 import { gallery, showFace } from './faces.js';
 import { createReport, survey } from './report.js';
 import { describe, runScan, toText, verdict } from './scan.js';
@@ -11,8 +12,6 @@ import {
 } from './view.js';
 
 const $ = (id) => document.getElementById(id);
-const FAST = ['0C', '0D'];
-const SLOW = ['05', '5C', '0B', '0F', '10', '04', '11', '2F', '46'];
 
 let reportText = '';
 let lastReport = null;
@@ -242,13 +241,12 @@ async function connectCar(current, everyProtocol = false) {
     current.supported = supported;
     current.carTries = 0;
     noteDrive('car_connected');
-    setSensors([...[...FAST, ...SLOW].filter((pid) => supported.has(pid)), 'volt']);
     const simulated = transport instanceof SimulatorTransport;
+    useCar(simulated ? 'sim' : carKey(supported), supported, simulated || elm.protocolName === OWN_CAR);
     showLink(simulated ? 'ข้อมูลจำลอง ไม่ใช่ค่าจากรถ' : `${transport.name} ต่อกับรถแล้ว`, simulated ? 'sim' : 'live');
     setReady(true);
     if (!$('tab-link').hidden) openTab('dash');
-    if (elm.protocolName !== OWN_CAR && !simulated && !surveyed().includes(carKey(elm, supported))) await runSurvey(current, supported);
-    if (!live()) return;
+    current.needSurvey = elm.protocolName !== OWN_CAR && !simulated && !surveys()[carKey(supported)];
     report.live();
     await poll(current, supported, live);
   } catch (error) {
@@ -283,10 +281,23 @@ async function connectCar(current, everyProtocol = false) {
 
 async function poll(current, supported, live) {
   const fast = FAST.filter((pid) => supported.has(pid));
-  const slow = [...SLOW.filter((pid) => supported.has(pid)), 'volt'];
   let failures = 0;
+  let roundAt = 0;
   for (let round = 0; live(); round++) {
     if (current.scanning) await current.scanning;
+    if (current.needSurvey && current.parked) {
+      // รอให้รถจอดก่อน เพราะระหว่างสำรวจหน้าปัดหยุดและไม่มีการเตือน
+      current.needSurvey = false;
+      await runSurvey(current, supported);
+      if (!live()) return;
+      report.live();
+    }
+    const slow = slowList(car); // ผู้ใช้เปลี่ยนค่าที่เลือกระหว่างอ่านได้
+    if (round % slow.length === 0) {
+      const now = performance.now();
+      if (roundAt) $('pace').textContent = `ตอนนี้อ่านครบทุกค่าทุก ${((now - roundAt) / 1000).toFixed(1)} วินาที`;
+      roundAt = now;
+    }
     // ค่าที่เปลี่ยนเร็วอ่านทุกรอบ ที่เหลือสลับกันรอบละหนึ่งค่า
     for (const id of [...fast, slow[round % slow.length]]) {
       let value = null;
@@ -300,15 +311,16 @@ async function poll(current, supported, live) {
       }
       if (!live()) return;
       show(id, value);
+      if (id === '0D') current.parked = value === 0;
     }
   }
 }
 
 // รถที่รู้จักดีแล้ว ไม่ต้องสำรวจเอง แต่กดปุ่มเก็บข้อมูลได้
 const OWN_CAR = 'KWP ช้า ECU 13 (9600)';
-const carKey = (elm, supported) => `${elm.protocolName} ${[...supported].sort().join('')}`;
-function surveyed() {
-  try { return JSON.parse(recall('surveyed')) ?? []; } catch { return []; }
+/** ผลสำรวจของรถแต่ละคัน เก็บไว้ใส่ในไฟล์บันทึกทุกครั้ง แม้จะต่อใหม่ไปแล้ว */
+function surveys() {
+  try { return JSON.parse(recall('surveys')) ?? {}; } catch { return {}; }
 }
 
 async function runSurvey(current, supported) {
@@ -317,9 +329,11 @@ async function runSurvey(current, supported) {
   const text = await survey(elm, supported, (progress) => {
     if (session === current) message(`เก็บข้อมูลรถ: ${progress} ระหว่างนี้หน้าปัดหยุดและไม่มีการเตือน`);
   });
-  report.section(`สำรวจรถ ${new Date().toLocaleTimeString('th-TH')}`, text);
+  const found = `[สำรวจรถ ${new Date().toLocaleString('th-TH')}]\n${text}`;
+  current.survey = found;
   if (!(transport instanceof SimulatorTransport)) {
-    remember('surveyed', JSON.stringify([...new Set([...surveyed(), carKey(elm, supported)])].slice(-10)));
+    const { [carKey(supported)]: _, ...rest } = surveys();
+    remember('surveys', JSON.stringify(Object.fromEntries([...Object.entries(rest).slice(-3), [carKey(supported), found]])));
   }
   keepReport(transport);
   if (session !== current) return;
@@ -342,7 +356,7 @@ function buildReport(transport) {
     โปรโตคอลที่ต่อได้: session?.elm?.protocolName ?? '-',
     รุ่นแอป: document.querySelector('script[src*="app.js"]')?.src.split('v=')[1] ?? 'ในเครื่อง',
     เบราว์เซอร์: navigator.userAgent,
-  }, drive.length ? [head, ...drive].join('\n') : '');
+  }, drive.length ? [head, ...drive].join('\n') : '', session?.survey ?? (session?.supported && surveys()[carKey(session.supported)]) ?? '');
 }
 
 /** เก็บไว้ในเครื่อง ปิดแอปแล้วยังส่งไฟล์ได้ */
@@ -408,6 +422,7 @@ function finish(text) {
   session = null;
   saveTrip();
   useTrip(false);
+  if (carId === 'sim') lastCar();
   clearValues();
   showButtons(false);
   showLink('ยังไม่ได้เชื่อมต่อ');
@@ -559,8 +574,89 @@ $('try-sound').addEventListener('click', () => {
 });
 
 /* ---------- ตั้งค่าการเตือน ---------- */
-let alerts;
-try { alerts = readAlerts(JSON.parse(recall('alerts'))); } catch { alerts = readAlerts(null); }
+let alerts = readAlerts(null);
+let car = null; // รถที่กำลังตั้งค่า: คันที่ต่ออยู่ หรือคันล่าสุด
+let carId = null;
+
+function cars() {
+  try { return JSON.parse(recall('cars')) ?? {}; } catch { return {}; }
+}
+function oldAlerts() { // เกณฑ์ที่ตั้งไว้ก่อนแอปจะแยกตามรถ เป็นของ Sport Rider
+  try { return JSON.parse(recall('alerts')); } catch { return null; }
+}
+
+/** ใช้ค่าของรถคันนี้ ถ้าไม่เคยเจอจะสร้างให้ */
+function useCar(id, supported, own) {
+  carId = id;
+  const saved = cars()[id];
+  car = { ...newCar(supported, own), ...saved };
+  if (!saved) {
+    if (own) car.alerts = oldAlerts();
+    saveCar();
+  }
+  if (id !== 'sim') remember('car', id);
+  applyCar();
+}
+
+function saveCar() {
+  const { [carId]: _, ...rest } = cars();
+  remember('cars', JSON.stringify({ ...rest, [carId]: car }));
+}
+
+/** กลับไปใช้รถจริงคันล่าสุด หลังดูแบบจำลองหรือเพิ่งเปิดแอป */
+function lastCar() {
+  const id = recall('car');
+  car = cars()[id] ?? null;
+  carId = car ? id : null;
+  applyCar();
+}
+
+function applyCar() {
+  alerts = readAlerts(car ? car.alerts : oldAlerts());
+  setAlerts(alerts, dialOf(car, alerts.rpm.limit));
+  if (car) setSensors([...FAST.filter((pid) => car.pids.includes(pid)), ...slowList(car)], { boost: car.boost, slot: slotOf(car) });
+  document.querySelector('[name="dial"][value="turbo"]')?.parentElement.toggleAttribute('hidden', Boolean(car && !car.boost));
+  paintAlerts();
+  paintCar();
+}
+
+function changeCar(change) {
+  car = { ...car, ...change };
+  saveCar();
+  applyCar();
+}
+
+function paintCar() {
+  $('car-none').hidden = Boolean(car);
+  $('car').hidden = !car;
+  if (!car) return;
+  $('car-name').value = car.name;
+  $('car-turbo').checked = car.boost;
+  $('car-turbo').closest('label').hidden = !car.pids.includes('0B');
+  $('car-slot').replaceChildren(...slotChoices(car).map((id) => new Option(id === 'boost' ? 'บูสต์เทอร์โบ' : PIDS[id].name, id)));
+  $('car-slot').value = slotOf(car);
+  const reading = slowList(car);
+  const full = reading.length - 1 >= MAX_PICKS;
+  $('picks').replaceChildren(...choices(new Set(car.pids)).map((pid) => {
+    const item = document.createElement('li');
+    const on = reading.includes(pid);
+    const locked = pid === '05' || (pid === '0B' && car.boost);
+    item.innerHTML = `<label class="check"><input type="checkbox"><span>${PIDS[pid].name} <small>${PIDS[pid].unit}</small></span></label>`;
+    const box = item.querySelector('input');
+    box.checked = on;
+    box.disabled = locked || (!on && full);
+    box.addEventListener('change', () => {
+      const picks = car.picks.filter((p) => p !== pid);
+      changeCar({ picks: box.checked ? [...picks, pid] : picks });
+      [...$('picks').querySelectorAll('input')].find((_, i) => choices(new Set(car.pids))[i] === pid)?.focus({ preventScroll: true });
+    });
+    return item;
+  }));
+  $('picks-count').textContent = `เลือกแล้ว ${reading.length - 1} จากได้สูงสุด ${MAX_PICKS} ค่า`;
+}
+$('car-name').addEventListener('change', () => changeCar({ name: $('car-name').value.trim().slice(0, 30) || car.name }));
+$('car-turbo').addEventListener('change', () => changeCar({ boost: $('car-turbo').checked }));
+$('car-slot').addEventListener('change', () => changeCar({ slot: $('car-slot').value }));
 
 function paintAlerts() {
   for (const item of $('alerts').children) {
@@ -577,8 +673,11 @@ function paintAlerts() {
 
 function changeAlerts(next) {
   alerts = next;
-  remember('alerts', JSON.stringify(alerts));
-  setAlerts(alerts);
+  if (car) {
+    car = { ...car, alerts };
+    saveCar();
+  } else remember('alerts', JSON.stringify(alerts));
+  setAlerts(alerts, dialOf(car, alerts.rpm.limit));
   paintAlerts();
 }
 
@@ -596,19 +695,21 @@ $('alerts').replaceChildren(...Object.entries(ALERTS).map(([key, { name, hint, u
   }));
   return item;
 }));
-pressTwice('alerts-reset', 'กดอีกครั้งเพื่อคืนค่า', () => changeAlerts(readAlerts(null)));
+pressTwice('alerts-reset', 'กดอีกครั้งเพื่อคืนค่า', () => changeAlerts(readAlerts(car ? newCar(new Set(car.pids), car.dial === 6000).alerts : null)));
 
 initView();
-setAlerts(alerts);
-paintAlerts();
 choice('sound', (value) => {
   setSound(value === 'on');
   paintMuted();
 });
 $('faces').replaceChildren(...gallery());
+lastCar();
 const dials = [...document.querySelectorAll('[name="dial"]')];
 const dialAt = () => dials.findIndex((input) => input.checked);
-const stepDial = (by) => dials[(dialAt() + by + dials.length) % dials.length].click();
+const stepDial = (by) => {
+  const shown = dials.filter((input) => !input.parentElement.hidden || input.checked);
+  shown[(shown.findIndex((input) => input.checked) + by + shown.length) % shown.length].click();
+};
 // แตะแบบที่เลือกอยู่แล้วก็ต้องกลับไปหน้าปัด จึงฟัง click ไม่ใช่ change
 dials.forEach((input) => input.addEventListener('click', () => openTab('dash')));
 $('dial-prev').addEventListener('click', () => stepDial(-1));

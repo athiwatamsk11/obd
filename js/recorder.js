@@ -36,7 +36,10 @@ export function createRecorder(store) {
       chunks.push([]);
       if (chunks.length > MAX_CHUNKS) dropOldest();
     }
-    const cells = IDS.map((id) => (id in values ? values[id].toFixed(DIGITS[id] ?? 0) : ''));
+    // บันทึกกลางวินาทีแล้วมีค่าตามมา ให้รวมเป็นแถวเดิม
+    const old = chunks.at(-1).at(-1)?.startsWith(`${second},`) ? chunks.at(-1).pop().split(',') : null;
+    const cells = IDS.map((id, i) => (id in values ? values[id].toFixed(DIGITS[id] ?? 0) : old?.[i + 1] ?? ''));
+    if (old?.at(-1)) events.unshift(old.at(-1));
     chunks.at(-1).push([second, ...cells, events.join(' ')].join(','));
     dirty = true;
   }

@@ -59,13 +59,13 @@ export function createReport(clock = () => Date.now()) {
       put(`${kind === 'err' ? '!' : '-'} ${text}`, 500);
     },
     section(title, body) { sections.push(`[${title}]\n${body}`); },
-    toText(header, csv = '') {
+    toText(header, csv = '', survey = '') {
       const rows = [...stats].map(([command, s]) =>
         `${command}: ${s.n} ครั้ง, ผิดพลาด ${s.bad}, ${s.min.toFixed(0)}/${(s.sum / s.n).toFixed(0)}/${s.max.toFixed(0)} ms, แรก ${s.first}, ล่าสุด ${s.last}`);
       return [
         'บันทึกการเชื่อมต่อ OBD',
         ...Object.entries(header).map(([name, value]) => `${name}: ${value}`),
-        '', ...sections.flatMap((s) => [s, '']),
+        '', ...(survey ? [survey, ''] : []), ...sections.flatMap((s) => [s, '']),
         '[สถิติค่าสด คำสั่ง: จำนวน, ผิดพลาด, เร็วสุด/เฉลี่ย/ช้าสุด]', ...(rows.length ? rows : ['ยังไม่ได้อ่านค่าสด']),
         '', '[ข้อความดิบ]', ...lines,
         ...(csv ? ['', '[ค่าที่บันทึกระหว่างขับ]', csv.trim()] : []),

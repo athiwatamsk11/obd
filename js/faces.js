@@ -1,6 +1,7 @@
 // หน้าจอแบบสมาร์ตเกจ แต่ละแบบมีสีของตัวเอง วาดเป็น SVG แล้วอัปเดตเฉพาะส่วนที่เปลี่ยน
 // data-v = ตัวเลข, data-w = ส่วนที่แดงเมื่อเตือน, data-note = หน่วยหรือคำเตือน
 // data-arc, data-needle, data-seg = สิ่งที่ขยับตามค่า
+import { PIDS } from './elm327.js';
 import { icon, symbol } from './icons.js';
 import { createSprint } from './sprint.js';
 
@@ -10,7 +11,9 @@ const NAMES = {
   drive: ['เวลาวิ่ง', 'ชม.'], clock: ['เวลา', ''], s60: ['0–60', 'วินาที'], best: ['0–100 ดีสุด', 'วินาที'],
 };
 const DIGITS = { volt: 1, boost: 2, peak: 2, km: 1, s60: 1, best: 1, sprint: 1 };
-const text = (id, value) => (value == null ? '--' : typeof value === 'string' ? value : value.toFixed(DIGITS[id] ?? 0));
+const text = (id, value) => (value == null ? '--' : typeof value === 'string' ? value : value.toFixed(DIGITS[id] ?? PIDS[id]?.digits ?? 0));
+let rpmMax = 6000;
+let slot = 'boost'; // ค่าในช่องที่ 4 ของทุกแบบ รถไม่มีเทอร์โบใช้ค่าอื่นแทน
 
 /* ---------- ชิ้นส่วน ---------- */
 const at = (cx, cy, r, angle) => {
@@ -69,18 +72,20 @@ const disc = (cx, cy, r, fill, stroke = 'none', width = 0) => `<circle cx="${cx}
 const gradient = (id, stops, attrs = 'x1="0" x2="1"') => `<linearGradient id="${id}" ${attrs}>${stops.map(([at, color]) => `<stop offset="${at}" stop-color="${color}"/>`).join('')}</linearGradient>`;
 const mix = (a, b, share) => `color-mix(in srgb, ${b} ${Math.round(share * 100)}%, ${a})`;
 
-const cell = (id, color = '') => {
-  const [name, unit] = NAMES[id];
+const cell = (wanted, color = '') => {
+  const id = wanted === 'boost' ? slot : wanted;
+  const [name, unit] = NAMES[id] ?? [PIDS[id].name, PIDS[id].unit];
   return `<li data-w="${id}" ${color && `style="--c: ${color}"`}><b>${icon(id)}${name}</b><div><output data-v="${id}">--</output> <span>${unit}</span></div><small data-note="${id}" data-unit=""></small></li>`;
 };
 const mini = (id, options, color) => {
+  if (id === 'boost' && slot !== 'boost') return cell(id);
   const s = scale({ id, cx: 75, cy: 72, ...options });
   return `<li class="mini" data-w="${id}">${svg(150, 132, `${s.band(62, 8, '#2a3038')}${s.fill(62, 8, color)}${s.ticks(options.step, 50, 56, '#dfe6ec', 2)}
     ${symbol(id, 75, 40, 0.8)}${readout(id, 75, 84, 38, { gap: 19, small: 14 })}${write(75, 128, 15, NAMES[id][0], 'class="unit"')}`)}</li>`;
 };
 
 /* ---------- หน้าจอ ---------- */
-const rpmScale = () => scale({ id: '0C', max: 6000 });
+const rpmScale = () => scale({ id: '0C', max: rpmMax });
 const STANDARD = ['0C', '05', 'volt', 'boost'];
 
 // main(uid, redline) คืน SVG หลัก, cells คืนช่องค่า, art = ภาพย่อของแบบที่ไม่มี SVG หลัก
@@ -100,7 +105,7 @@ export const FACES = {
     main(uid, red) {
       const s = rpmScale();
       return svg(360, 310, `<defs>${gradient(uid, [[0, '#7a3cff'], [0.35, '#2f9bff'], [0.7, '#ffb02e'], [1, '#ff3b30']])}</defs>
-        ${s.band(152, 22, `url(#${uid})`, 0, 6000, 'opacity=".28"')}${s.fill(152, 22, `url(#${uid})`)}${s.band(167, 4, '#ff3b30', red)}
+        ${s.band(152, 22, `url(#${uid})`, 0, rpmMax, 'opacity=".28"')}${s.fill(152, 22, `url(#${uid})`)}${s.band(167, 4, '#ff3b30', red)}
         ${s.ticks(250, 130, 138, '#aeb6c2', 1.5)}${s.ticks(1000, 124, 138, '#fff', 4)}${s.labels(1000, 108, 26, '#fff', thousands)}${s.needle(78, 162, 10, '#fff')}
         ${disc(180, 172, 78, '#0b0c12', '#8f6bff', 3)}${symbol('0D', 180, 118, 1.1)}${readout('0D', 180, 194, 74, { gap: 22 })}${symbol('0C', 126, 295, 0.9)}${write(180, 300, 16, 'x1000 rpm', 'class="unit"')}`);
     },
@@ -111,11 +116,12 @@ export const FACES = {
     main(uid, red) {
       let out = '';
       for (let i = 0; i < 24; i++) {
-        const rpm = (i + 0.5) * 250, height = 34 + 126 * (i / 23) ** 1.6, hot = rpm > red;
-        out += `<rect x="${4 + i * 14.8}" y="${208 - height}" width="11.8" height="${height}" data-at="${i * 250}" ${hot ? 'class="red"' : ''} style="--on: ${hot ? '#ff3b30' : mix('#35b8ff', '#b04dff', i / 18 > 1 ? 1 : i / 18)}"/>`;
+        const rpm = ((i + 0.5) / 24) * rpmMax, height = 34 + 126 * (i / 23) ** 1.6, hot = rpm > red;
+        out += `<rect x="${4 + i * 14.8}" y="${208 - height}" width="11.8" height="${height}" data-at="${(i / 24) * rpmMax}" ${hot ? 'class="red"' : ''} style="--on: ${hot ? '#ff3b30' : mix('#35b8ff', '#b04dff', i / 18 > 1 ? 1 : i / 18)}"/>`;
       }
       let labels = '';
-      for (let k = 0; k <= 6; k++) labels += write(k === 0 ? 8 : k === 6 ? 350 : 4 + k * 59.2, 230, 20, k, `font-weight="600" ${k * 1000 > red ? 'style="fill: #ff6a5e"' : ''}`);
+      const top = rpmMax / 1000;
+      for (let k = 0; k <= top; k++) labels += write(k === 0 ? 8 : k === top ? 350 : 4 + (k / top) * 355.2, 230, 20, k, `font-weight="600" ${k * 1000 > red ? 'style="fill: #ff6a5e"' : ''}`);
       return svg(360, 244, `${symbol('0D', 50, 133, 1, 'data-w="0D" data-by')}${readout('0D', 100, 112, 124, { gap: 27, small: 19 })}<g data-seg="0C">${out}</g>${labels}`);
     },
     cells: () => STANDARD.map((id) => cell(id)).join(''),
@@ -162,7 +168,7 @@ export const FACES = {
   arch: {
     name: 'โค้งกว้าง', accent: '#ffd23f',
     main(uid, red) {
-      const s = scale({ id: '0C', cx: 180, cy: 206, from: -62, sweep: 124, max: 6000 });
+      const s = scale({ id: '0C', cx: 180, cy: 206, from: -62, sweep: 124, max: rpmMax });
       const color = (share) => (share < 0.5 ? mix('#2f8bff', '#48e0c0', share * 2) : mix('#48e0c0', '#ffd23f', share * 2 - 1));
       return svg(360, 270, `${s.segments(48, 160, 190, 5.5, color, red)}${s.band(198, 3, '#59636f')}${s.band(198, 5, '#ff3b30', red)}${s.labels(1000, 143, 22, '#e8eef4', thousands)}
         ${symbol('0D', 132, 213, 0.9, 'data-w="0D" data-by')}${readout('0D', 180, 194, 112, { gap: 24 })}<g data-w="0C">${symbol('0C', 118, 247, 1)}${write(180, 258, 34, '--', 'data-v="0C" font-weight="700" style="fill: var(--accent)"')}${write(228, 257, 16, 'rpm', 'class="unit" style="text-anchor: start"')}</g>`);
@@ -306,14 +312,16 @@ export function feedFace(id, value, now) {
   setFace('phase', { wait: 'จอดให้นิ่งก่อน', ready: 'พร้อม ออกตัวได้', run: 'กำลังจับเวลา', done: 'ถึง 100 แล้ว' }[phase]);
 }
 
-export function setFaceRedline(rpm) {
+export function setFaceRedline(rpm, max) {
   redline = rpm;
+  rpmMax = max;
   render();
 }
 
-export function setFaceRows(list) {
+export function setFaceRows(list, extra) {
   rows = list;
-  if (current === 'list') render();
+  slot = extra;
+  render();
 }
 
 export function resetFaces() {
