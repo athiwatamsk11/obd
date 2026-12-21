@@ -342,6 +342,7 @@ function paintOver() {
 }
 
 const sparks = new Map(); // id -> ค่าล่าสุด 40 ค่า
+const sparkAt = new Map(); // id -> เวลาที่เพิ่มจุดล่าสุด
 function paintSpark(id) {
   const line = root.querySelector(`[data-spark="${id}"] path`);
   const list = sparks.get(id);
@@ -370,7 +371,12 @@ export function feedFace(id, value, now) {
   if (value != null) {
     const [low, high] = range.get(id) ?? [value, value];
     range.set(id, [Math.min(low, value), Math.max(high, value)]);
-    sparks.set(id, [...(sparks.get(id) ?? []).slice(-39), value]);
+    // เส้นย่อเก็บวินาทีละจุด จะได้เห็นแนวโน้มราว 40 วินาทีแม้ค่ามาถี่
+    const line = sparks.get(id) ?? [];
+    if (now - (sparkAt.get(id) ?? -Infinity) >= 1000) {
+      sparkAt.set(id, now);
+      sparks.set(id, [...line.slice(-39), value]);
+    } else line[line.length - 1] = value;
     if (current === 'list') paintRange(id);
   }
   if (id !== '0D') return;
@@ -399,6 +405,7 @@ export function setFaceRows(list, extra) {
 export function resetFaces() {
   range.clear();
   sparks.clear();
+  sparkAt.clear();
   sprint = createSprint();
   for (const id of ['sprint', 's60', 'best', 'runs']) setFace(id, null);
   setFace('phase', 'จอดให้นิ่งก่อน');

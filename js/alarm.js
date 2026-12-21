@@ -1,17 +1,19 @@
-// เสียงเตือน: ต้องเจอค่าผิดปกติสองครั้งติดกัน แล้วเตือนซ้ำทุก 20 วินาทีจนกว่าจะปกติ
+// เสียงเตือน: ต้องเจอค่าผิดปกติสองครั้งติดกันและนานพอ แล้วเตือนซ้ำทุก 20 วินาทีจนกว่าจะปกติ
 // กลับมาปกติแล้วเกินใหม่ถือเป็นเรื่องใหม่ ต้องเตือนทันที เว้นแค่กันเสียงรัวตอนค่าแกว่งรอบเกณฑ์
 const REPEAT_MS = 20_000;
 const AGAIN_MS = 4_000;
 
-/** play คืน false = เสียงไม่ออก จะลองใหม่ในค่าถัดไป */
-export function createAlarm(play) {
+/** play คืน false = เสียงไม่ออก จะลองใหม่ในค่าถัดไป, holdMs = ต้องผิดปกติต่อเนื่องนานเท่าไร */
+export function createAlarm(play, holdMs = 250) {
+  let since = 0;
   let hits = 0;
   let played = -Infinity;
   let sounded = false; // รอบที่ผิดปกติครั้งนี้ดังไปแล้วหรือยัง
   return (bad, now) => {
     hits = bad ? hits + 1 : 0;
+    if (hits === 1) since = now;
     if (!bad) sounded = false;
-    if (hits < 2 || now - played < (sounded ? REPEAT_MS : AGAIN_MS)) return;
+    if (hits < 2 || now - since < holdMs || now - played < (sounded ? REPEAT_MS : AGAIN_MS)) return;
     if (play() === false) return;
     played = now;
     sounded = true;

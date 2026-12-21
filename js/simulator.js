@@ -5,8 +5,8 @@ const hex = (n) => Math.max(0, Math.min(255, Math.round(n))).toString(16).toUppe
 export class SimulatorTransport {
   static defaults = {};
 
-  constructor({ latency = 40, ecu = true, only = null, header = null, vin = null, now = () => performance.now() } = SimulatorTransport.defaults) {
-    Object.assign(this, { latency, ecu, only, header, vin, now });
+  constructor({ latency = 40, ecu = true, batch = true, only = null, header = null, vin = null, now = () => performance.now() } = SimulatorTransport.defaults) {
+    Object.assign(this, { latency, ecu, batch, only, header, vin, now });
     this.name = 'ELM327 จำลอง';
     this.start = now();
     this.searched = false;
@@ -68,6 +68,18 @@ export class SimulatorTransport {
       return `014\r0:490201${hex.slice(0, 6)}\r1:${hex.slice(6, 20)}\r2:${hex.slice(20)}`;
     }
     if (command in replies) return replies[command];
+
+    // รถ CAN ตอบหลายค่าในคำถามเดียวได้ แบ่งเป็นชิ้นถ้ายาวเกินหนึ่งเฟรม
+    const several = command.match(/^01((?:[0-9A-F]{2}){2,6})[0-9A-F]?$/);
+    if (several) {
+      if (!this.batch || '12345'.includes(this.only ?? '6')) return 'NO DATA';
+      const data = several[1].match(/../g).map((pid) => this.reply(`01${pid}`)).filter((r) => r.startsWith('41')).map((r) => r.slice(2)).join('');
+      if (!data) return 'NO DATA';
+      const hex = `41${data}`;
+      if (hex.length <= 14) return hex;
+      const parts = [hex.slice(0, 12), ...hex.slice(12).match(/.{1,14}/g)];
+      return `${(hex.length / 2).toString(16).toUpperCase().padStart(3, '0')}\r${parts.map((part, i) => `${i}:${part.padEnd(i ? 14 : 12, '0')}`).join('\r')}`;
+    }
 
     const t = (this.now() - this.start) / 1000;
     const speed = 45 - 45 * Math.cos(t / 9);

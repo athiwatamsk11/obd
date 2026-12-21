@@ -301,6 +301,10 @@ async function connectCar(current, everyProtocol = false) {
     setBaro(supported.has('33') ? await elm.readPid('33').catch((error) => { if (error.code === 'CLOSED') throw error; return null; }) : null);
     if (!live()) return;
     current.needSurvey = elm.protocolName !== OWN_CAR && !simulated && !surveys()[carKey(supported)];
+    step('ecu', '', 'กำลังหาวิธีอ่านที่เร็วที่สุด');
+    await elm.tune([...new Set([...FAST, ...slowList(car)])].filter((pid) => supported.has(pid)));
+    if (!live()) return;
+    step('ecu', 'ok', `รองรับ ${supported.size} รายการ${elm.batch ? ` อ่านครั้งละ ${elm.batch} ค่า` : ''}`);
     report.live();
     await poll(current, supported, live);
   } catch (error) {
@@ -333,11 +337,80 @@ async function connectCar(current, everyProtocol = false) {
   }
 }
 
+/** เข็มและแถบไหลตามจังหวะที่ค่ามาจริง ค่ามาถี่ก็ตามทันถี่ */
+function setGlide(ms) {
+  const root = document.documentElement.style;
+  if (ms) root.setProperty('--glide', `${Math.min(0.4, Math.max(0.1, ms / 1000)).toFixed(2)}s`);
+  else root.removeProperty('--glide');
+}
+
+const MIN_ROUND = 80; // ไม่อ่านถี่เกินที่ตามองทัน จะได้ไม่เปลืองแบตโทรศัพท์
+const VOLT_EVERY = 1000; // แรงดันแบตต้องถามแยก จึงไม่ถามทุกรอบ
+
 async function poll(current, supported, live) {
+  const { elm } = current;
   const fast = FAST.filter((pid) => supported.has(pid));
   let failures = 0;
-  let roundAt = 0;
+  let cycleAt = 0;
   let next = 0;
+  let voltAt = -Infinity;
+  let doubt = 0; // การถามหลายค่าพลาดบ่อยแค่ไหน
+  let glide = 0;
+  setGlide(0);
+
+  const trouble = (error) => {
+    failures += error.code === 'TIMEOUT' ? 3 : 1; // เงียบสนิทแปลว่าน่าจะหลุด ไม่ต้องรอนาน
+    if (failures >= 8) throw error;
+  };
+  const put = (id, value) => {
+    show(id, value);
+    if (id === '0D') current.parked = value === 0;
+  };
+  /** คืน false เมื่อเลิกอ่านแล้ว */
+  const readOne = async (id) => {
+    let value = null;
+    try {
+      value = id === 'volt' ? await elm.readVoltage() : await elm.readPid(id);
+      if (id !== 'volt') failures = 0;
+    } catch (error) {
+      if (error.code === 'CLOSED') return false;
+      trouble(error);
+    }
+    if (!live()) return false;
+    put(id, value);
+    return true;
+  };
+  const readTogether = async (ids) => {
+    try {
+      const values = await elm.readBatch(ids);
+      failures = 0;
+      doubt = Math.max(0, doubt - 0.02);
+      if (!live()) return false;
+      for (const id of ids) put(id, values.get(id));
+      return true;
+    } catch (error) {
+      if (error.code === 'CLOSED') return false;
+      if (++doubt >= 3) {
+        elm.batch = 0;
+        setGlide(0);
+        log('info', 'รถตอบหลายค่าพร้อมกันไม่ครบบ่อย กลับไปอ่านทีละค่า');
+      }
+      if (error.code === 'TIMEOUT') {
+        trouble(error);
+        if (!live()) return false;
+        ids.forEach((id) => put(id, null));
+        return true;
+      }
+    }
+    for (const id of ids) if (!await readOne(id)) return false;
+    return true;
+  };
+  const cycled = () => {
+    const now = performance.now();
+    if (cycleAt) $('pace').textContent = `ตอนนี้อ่านครบทุกค่าทุก ${((now - cycleAt) / 1000).toFixed(1)} วินาที`;
+    cycleAt = now;
+  };
+
   for (let round = 0; live(); round++) {
     if (current.scanning) await current.scanning;
     if (current.needSurvey && current.parked) {
@@ -347,30 +420,44 @@ async function poll(current, supported, live) {
       if (!live()) return;
       report.live();
     }
-    // ผู้ใช้เปลี่ยนค่าที่เลือกระหว่างอ่านได้ ค่าที่ใช้คิดน้ำมันอ่านทุก 3 รอบ ยอดรวมจะได้แม่น
+    // ผู้ใช้เปลี่ยนค่าที่เลือกระหว่างอ่านได้
     const burn = fuelPid(car);
     const slow = slowList(car).filter((id) => id !== burn);
-    const turn = burn && round % 3 === 2 ? burn : slow[next++ % slow.length];
-    if (turn === slow[0]) {
-      const now = performance.now();
-      if (roundAt) $('pace').textContent = `ตอนนี้อ่านครบทุกค่าทุก ${((now - roundAt) / 1000).toFixed(1)} วินาที`;
-      roundAt = now;
-    }
-    // ค่าที่เปลี่ยนเร็วอ่านทุกรอบ ที่เหลือสลับกันรอบละหนึ่งค่า
-    for (const id of [...fast, turn]) {
-      let value = null;
-      try {
-        value = id === 'volt' ? await current.elm.readVoltage() : await current.elm.readPid(id);
-        if (id !== 'volt') failures = 0;
-      } catch (error) {
-        if (error.code === 'CLOSED') return;
-        failures += error.code === 'TIMEOUT' ? 3 : 1; // เงียบสนิทแปลว่าน่าจะหลุด ไม่ต้องรอนาน
-        if (failures >= 8) throw error;
+    if (elm.batch) {
+      const began = performance.now();
+      const rest = slow.filter((id) => id !== 'volt');
+      const always = [...fast, ...(burn ? [burn] : [])].slice(0, elm.batch);
+      // เหลือที่ว่างเท่าไรก็เติมค่าอื่นหมุนเวียนกันไป
+      const room = Math.min(rest.length, elm.batch - always.length);
+      if (room > 0) {
+        const turn = Array.from({ length: room }, (_, i) => rest[(next + i) % rest.length]);
+        next = (next % rest.length) + room;
+        always.push(...turn);
+        if (next >= rest.length) {
+          next -= rest.length;
+          cycled();
+        }
       }
-      if (!live()) return;
-      show(id, value);
-      if (id === '0D') current.parked = value === 0;
+      if (!await readTogether(always)) return;
+      if (room <= 0 && rest.length && !await readOne(rest[next++ % rest.length])) return;
+      if (began - voltAt >= VOLT_EVERY) {
+        voltAt = began;
+        if (!await readOne('volt')) return;
+      }
+      const took = performance.now() - began;
+      if (took < MIN_ROUND) await sleep(MIN_ROUND - took);
+      if (elm.batch) {
+        const pace = Math.max(took, MIN_ROUND);
+        const smooth = glide ? glide + (pace - glide) * 0.2 : pace;
+        if (round % 10 === 0) setGlide(smooth * 1.2);
+        glide = smooth;
+      }
+      continue;
     }
+    // อ่านทีละค่า: ค่าที่เปลี่ยนเร็วอ่านทุกรอบ ค่าที่ใช้คิดน้ำมันทุก 3 รอบ ที่เหลือสลับกันรอบละหนึ่งค่า
+    const turn = burn && round % 3 === 2 ? burn : slow[next++ % slow.length];
+    if (turn === slow[0]) cycled();
+    for (const id of [...fast, turn]) if (!await readOne(id)) return;
   }
 }
 

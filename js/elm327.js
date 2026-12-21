@@ -92,6 +92,43 @@ export function parseMode01(text, pid, byteCount) {
   return replies;
 }
 
+/** ขนาดคำตอบของการถามหลายค่าพร้อมกัน เป็นจำนวนเฟรม CAN */
+const framesOf = (pids) => {
+  const size = 1 + pids.reduce((sum, pid) => sum + 1 + PIDS[pid].bytes, 0);
+  return size <= 7 ? 1 : 1 + Math.ceil((size - 6) / 7);
+};
+
+/**
+ * แยกคำตอบที่มีหลายค่าในข้อความเดียว คืน Map ของ PID กับ data bytes
+ * คืน null ถ้าคำตอบขาด ปนกัน หรือไม่ครบทุกค่าที่ถาม จะได้ไม่มีค่าผิดหลุดขึ้นหน้าปัด
+ */
+export function parseBatch(text, pids) {
+  if (findError(text)) return null;
+  const lines = text.split(/[\r\n]+/).map((line) => line.replace(/\s/g, '').toUpperCase()).filter((line) => /^([0-9A-F]:)?[0-9A-F]+$/.test(line));
+  let hex;
+  if (lines.length === 1) [hex] = lines;
+  else {
+    // บรรทัดแรกบอกจำนวนไบต์ ที่เหลือเป็นชิ้นส่วนเรียงเลข 0: 1: 2:
+    const [size, ...parts] = lines;
+    if (!/^[0-9A-F]{3}$/.test(size ?? '') || !parts.every((part, i) => part.startsWith(`${(i % 16).toString(16).toUpperCase()}:`))) return null;
+    const length = parseInt(size, 16) * 2;
+    hex = parts.map((part) => part.slice(2)).join('');
+    if (hex.length < length) return null;
+    hex = hex.slice(0, length);
+  }
+  if (!hex.startsWith('41')) return null;
+  const found = new Map();
+  for (let i = 2; i < hex.length;) {
+    const pid = hex.slice(i, i + 2);
+    if (!pids.includes(pid) || found.has(pid)) break;
+    const data = hex.slice(i + 2, i + 2 + PIDS[pid].bytes * 2);
+    if (data.length < PIDS[pid].bytes * 2) return null;
+    found.set(pid, data.match(/../g).map((h) => parseInt(h, 16)));
+    i += 2 + data.length;
+  }
+  return found.size === pids.length ? found : null;
+}
+
 /** แปลง bitmask ของ PID 00/20/40... เป็นรายชื่อ PID ที่รองรับ */
 export function decodeSupported(basePid, bytes) {
   const base = parseInt(basePid, 16);
@@ -145,6 +182,9 @@ export class Elm327 {
     this.settleMs = 600;
     this.configured = false;
     this.oneReply = false;
+    this.batch = 0; // ถามได้กี่ค่าต่อครั้ง 0 = ทีละค่า
+    this.batchTail = false; // บอกจำนวนเฟรมที่รอด้วยไหม
+    this.ecus = 0;
     transport.onData = (text) => this.#receive(text);
     transport.onClose = () => this.#close();
   }
@@ -254,6 +294,7 @@ export class Elm327 {
   /** ต่อกับ ECU แล้วคืน Set ของ PID ที่รถรองรับ mode: 'auto' | 'kwp' | 'last' (เฉพาะแบบที่เคยต่อได้) */
   async connectEcu(progress = () => {}, mode = 'auto', preferred = null) {
     this.oneReply = false;
+    this.batch = 0;
     await this.#findProtocol(mode, progress, preferred);
     const supported = new Set();
     for (let base = 0; base <= 0xc0; base += 0x20) {
@@ -263,6 +304,7 @@ export class Elm327 {
       if (base === 0 && masks.length === 0) {
         throw new ElmError('NO_ECU', findError(reply) ?? (reply || 'ไม่มีคำตอบ'));
       }
+      if (base === 0) this.ecus = masks.length;
       masks.forEach((m) => decodeSupported(pid, m).forEach((p) => supported.add(p)));
       const next = (base + 0x20).toString(16).toUpperCase();
       if (!supported.has(next)) break;
@@ -281,6 +323,59 @@ export class Elm327 {
     const [data] = parseMode01(reply, pid, bytes);
     if (!data) throw new ElmError('NO_DATA', findError(reply) ?? 'อ่านคำตอบไม่ได้');
     return decode(data);
+  }
+
+  #batchCommand(pids, tail) {
+    return `01${pids.join('')}${tail ? framesOf(pids).toString(16).toUpperCase() : ''}`;
+  }
+
+  /** อ่านหลายค่าในคำถามเดียว คืน Map ของ PID กับค่า */
+  async readBatch(pids) {
+    const reply = await this.send(this.#batchCommand(pids, this.batchTail));
+    const found = parseBatch(reply, pids);
+    if (!found) throw new ElmError('NO_DATA', findError(reply) ?? 'อ่านคำตอบแบบหลายค่าไม่ได้');
+    return new Map([...found].map(([pid, data]) => [pid, PIDS[pid].decode(data)]));
+  }
+
+  /**
+   * ลองกับรถจริงว่าวิธีไหนเร็วสุดและตอบครบถูกต้องทุกครั้ง ใช้เวลาราวสองวินาที
+   * รถที่ไม่ผ่านจะอ่านทีละค่าแบบเดิม
+   */
+  async tune(pids) {
+    // ถ้ามีหลาย ECU ตอบพร้อมกัน คำตอบอาจปนกันหรือถูกตัด จึงไม่เร่ง
+    if (this.oneReply || this.ecus !== 1 || !pids.includes('0C')) return;
+    const race = async (command, good) => {
+      const at = performance.now();
+      for (let i = 0; i < 4; i++) {
+        try {
+          if (!good(await this.send(command, 1500))) return Infinity;
+        } catch (error) {
+          if (error.code === 'CLOSED') throw error;
+          return Infinity;
+        }
+      }
+      return (performance.now() - at) / 4;
+    };
+    const single = (text) => parseMode01(text, '0C', 2).length === 1;
+    const plain = await race('010C', single);
+    const short = await race('010C1', single);
+    this.oneReply = short < plain * 0.9;
+    let best = Math.min(plain, short);
+    const isCan = /^A?[6-9]$/.test((await this.send('ATDPN')).trim());
+    for (const size of isCan ? [6, 3] : []) {
+      const list = pids.slice(0, size);
+      if (list.length < 2) break;
+      const good = (text) => parseBatch(text, list) !== null;
+      const whole = await race(this.#batchCommand(list, false), good);
+      const tail = await race(this.#batchCommand(list, true), good);
+      // ต้องคุ้มกว่าถามทีละค่าจริง ๆ
+      if (Math.min(whole, tail) >= best * list.length * 0.8) continue;
+      this.batch = size;
+      this.batchTail = tail < whole * 0.9;
+      best = Math.min(whole, tail);
+      break;
+    }
+    this.log('info', `วิธีอ่าน: ${this.batch ? `ครั้งละ ${this.batch} ค่า` : 'ทีละค่า'} ใช้ ${best.toFixed(0)} ms ต่อครั้ง (ทีละค่า ${plain.toFixed(0)} / ${short.toFixed(0)} ms)`);
   }
 
   async readVoltage() {

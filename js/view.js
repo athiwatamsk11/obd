@@ -32,6 +32,7 @@ const format = (id, value) => (value == null ? '–' : META[id]?.show?.(value) ?
 let fuel = null;
 let baro = null;
 let smooth = null; // อัตราใช้น้ำมันแบบเฉลี่ยสั้น ๆ ไม่ให้ กม./ลิตร กระโดด
+let smoothAt = 0;
 export const setBaro = (value) => { baro = value; };
 export function setFuel(next) {
   fuel = next;
@@ -49,7 +50,9 @@ export function scaleTripFuel(ratio) {
 function derive(id, value) {
   if (id === fuel?.pid) {
     const lph = value == null ? null : latest.get('0C') === 0 ? 0 : litresPerHour(id, value, fuel.fuel, fuel.factor);
-    smooth = lph == null || smooth == null ? lph : smooth + (lph - smooth) * 0.4;
+    const now = Date.now();
+    smooth = lph == null || smooth == null ? lph : smooth + (lph - smooth) * (1 - Math.exp((smoothAt - now) / 1600));
+    smoothAt = now;
     show('lph', lph);
     show('kmpl', kmPerLitre(latest.get('0D'), smooth));
     show('avg', trip.economy);
@@ -191,8 +194,10 @@ export function driveFile() {
 
 let soundOn = true;
 export const setSound = (on) => { soundOn = on; };
+// ค่ามาถี่ขึ้นแล้ว จึงกำหนดเวลาขั้นต่ำ กันแรงดันตกชั่วขณะตอนสตาร์ตหรือค่ากระโดดครั้งเดียวทำให้เตือน
+const HOLD_MS = { volt: 2000, '05': 1000 };
 // แต่ละหัวข้อนับแยกกัน ถ้าเตือนพร้อมกันเสียงจะไม่ซ้อน
-const checks = Object.fromEntries(Object.keys(ALERTS).map((key) => [key, createAlarm(() => !soundOn || beep())]));
+const checks = Object.fromEntries(Object.keys(ALERTS).map((key) => [key, createAlarm(() => !soundOn || beep(), HOLD_MS[ALERTS[key].id])]));
 
 /** ใช้เกณฑ์เตือนชุดใหม่ทันที */
 export function setAlerts(next, max = 6000) {
@@ -225,6 +230,8 @@ export function show(id, value) {
   if (!history.has(id)) history.set(id, []);
   const list = history.get(id);
   const now = Date.now();
+  // กราฟเก็บไม่เกินราว 4 จุดต่อวินาที แทนจุดล่าสุดถ้ามาถี่กว่านั้น
+  if (list.length > 1 && now - list.at(-2).t < 250 && (value == null) === (list.at(-1).v == null)) list.pop();
   list.push({ t: now, v: value });
   while (list.length && list[0].t < now - KEEP_MS) list.shift();
   paint(id);
