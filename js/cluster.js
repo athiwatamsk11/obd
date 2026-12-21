@@ -1,4 +1,5 @@
 // เรือนไมล์โดมก้นตัด: แถบแสงมีขีดถี่ เข็มแดงยาว และบาร์น้ำหล่อเย็น/แบตเป็นแท่งสี
+import { glide } from './glide.js';
 import { icon } from './icons.js';
 
 const C = 150;
@@ -61,7 +62,6 @@ function gauge(key) {
     <path d="${DOME}" fill="none" stroke="url(#${key}-rim)" stroke-width="5" stroke-linejoin="round"/>
     <text class="unit" x="150" y="98">${unit}</text>
     <text class="value" x="150" y="206">--</text>
-    <g class="mark off" style="transform-origin: 150px 150px"><path d="M150 31V13" stroke="#fff" stroke-width="5"/></g>
     <g class="needle" style="transform-origin: 150px 150px">
       <path class="glow" filter="url(#${key}-glow)" d="M147 150L149 24h2L153 150z"/>
       <path d="M147.500 158L149.300 20h1.400L152.500 158z"/>
@@ -104,7 +104,8 @@ export function setCluster(id, value, bad = false, note = '') {
   if (id === '0C' || id === '0D') {
     const name = id === '0C' ? 'tach' : 'speed';
     const share = Math.min(1, Math.max(0, (value ?? 0) / GAUGES[name].max));
-    part(name, '.needle').style.transform = `rotate(${FROM + share * SWEEP}deg)`;
+    const needle = part(name, '.needle');
+    glide(needle, share, (s) => { needle.style.transform = `rotate(${(FROM + s * SWEEP).toFixed(2)}deg)`; });
     part(name, '.value').textContent = value == null ? '--' : value.toFixed(0);
     part(name, '.unit').textContent = bad ? note : GAUGES[name].unit;
     document.querySelector(`[data-gauge="${name}"]`).classList.toggle('bad', bad);
@@ -116,13 +117,6 @@ export function setCluster(id, value, bad = false, note = '') {
   const lit = value == null ? 0 : Math.max(id === 'boost' ? 0 : 1, Math.round(((value - min) / (max - min)) * BLOCKS));
   meterOf(id).querySelectorAll('i').forEach((block, i) => block.classList.toggle('on', i < lit));
   meterOf(id).classList.toggle('bad', bad);
-}
-
-/** ขีดรอบสูงสุดล่าสุด */
-export function setHold(rpm) {
-  const mark = part('tach', '.mark');
-  mark.classList.toggle('off', rpm == null);
-  if (rpm != null) mark.style.transform = `rotate(${FROM + Math.min(1, rpm / GAUGES.tach.max) * SWEEP}deg)`;
 }
 
 /** ย้ายจุดเริ่มแถบแดงและช่วงของวัดรอบ */

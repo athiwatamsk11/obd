@@ -1,13 +1,14 @@
 // วาดหน้าปัด ช่องค่า และกราฟ ไม่ยุ่งกับการเชื่อมต่อ
 import { beep, createAlarm } from './alarm.js';
-import { barHtml, createHold, paintBar, setBarLimits } from './bars.js';
+import { barHtml, paintBar, setBarLimits } from './bars.js';
 import { createBoost } from './boost.js';
-import { initCluster, setCluster, setHold, setPeak, setRedline, showSub } from './cluster.js';
+import { initCluster, setCluster, setPeak, setRedline, showSub } from './cluster.js';
 import { horsepower, kmPerLitre, litresPerHour, META } from './derived.js';
 import { feedFace, initFaces, resetFaces, setFace, setFaceRedline, setFaceRows } from './faces.js';
+import { fillCells, glide } from './glide.js';
 import { icon } from './icons.js';
 import { createRecorder } from './recorder.js';
-import { initRing, setRing, setRingHold, setRingRedline } from './ring.js';
+import { initRing, setRing, setRingRedline } from './ring.js';
 import { activeAlert, ALERTS, judge, readAlerts } from './settings.js';
 import { createTrip } from './trip.js';
 
@@ -62,15 +63,6 @@ function derive(id, value) {
   if (id === '07') show('trim', value == null || latest.get('06') == null ? null : value + latest.get('06'));
 }
 
-// ขีดรอบสูงสุดล่าสุด ใช้ร่วมกันทุกหน้าปัด
-const hold = createHold();
-function showHold(rpm) {
-  setFace('hold', rpm);
-  setHold(rpm);
-  setRingHold(rpm);
-  $('blocks').querySelectorAll('i').forEach((block, i) => { block.classList.toggle('held', rpm != null && i === Math.ceil(rpm / 250) - 1); });
-}
-
 let dialMax = 6000;
 let hasBoost = true; // ใช้ค่าของรถคันล่าสุดจนกว่าจะบอกใหม่
 let slotNow = 'boost';
@@ -82,14 +74,15 @@ function drawScale(max) {
   scaleMax = max;
   // ช่องละ 250 rpm พร้อมเลขพันกำกับ
   let blocks = '';
-  for (let rpm = 250; rpm <= max; rpm += 250) blocks += rpm > alerts.rpm.limit ? '<i class="red"></i>' : '<i></i>';
+  for (let rpm = 250; rpm <= max; rpm += 250) blocks += `<i ${rpm > alerts.rpm.limit ? 'class="red"' : ''}></i>`;
   for (let k = 0; k < max / 1000; k++) blocks += `<span style="grid-column: ${k * 4 + 1} / span 4">${k}</span>`;
   $('blocks').innerHTML = blocks;
 }
 
 function drawBlocks(rpm) {
   if (rpm > 5800 && scaleMax < 8000) drawScale(8000);
-  $('blocks').querySelectorAll('i').forEach((block, i) => { block.classList.toggle('on', (rpm ?? 0) > i * 250); });
+  const cells = [...$('blocks').querySelectorAll('i')];
+  glide($('blocks'), Math.min(1, (rpm ?? 0) / scaleMax), (s) => fillCells(cells, s * cells.length));
 }
 
 /* ---------- ค่าและช่อง ---------- */
@@ -235,7 +228,6 @@ export function show(id, value) {
   list.push({ t: now, v: value });
   while (list.length && list[0].t < now - KEEP_MS) list.shift();
   paint(id);
-  if (id === '0C') showHold(hold(value, now));
   trip.read(id, value, now);
   feedFace(id, value, now);
   if (keepTrip) recorder.add(id, value, now);
@@ -278,7 +270,6 @@ function paint(id) {
   if (id === '0C') {
     drawBlocks(value);
     $('tab-dash').classList.toggle('over', (value ?? 0) >= alerts.rpm.limit); // ทั้งวงเป็นสีแดง
-    if (value == null) showHold(hold(null, 0));
   }
   if (id === '0C' || id === '0D') {
     const bad = state === 'bad';

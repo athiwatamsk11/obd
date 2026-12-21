@@ -44,16 +44,3 @@ export function paintBar(el, value) {
   el.classList.toggle('near', near);
 }
 
-/** ขีดค่าสูงสุดล่าสุด: ค้างไว้ 5 วินาทีแล้วหายไป ไม่ขึ้นถ้าชิดกับค่าปัจจุบัน */
-export function createHold(keepMs = 5000, gap = 150) {
-  let top = null;
-  let since = 0;
-  return (value, now) => {
-    if (value == null) top = null;
-    else if (top == null || value >= top || now - since > keepMs) {
-      top = value;
-      since = now;
-    }
-    return top != null && top - value > gap ? top : null;
-  };
-}

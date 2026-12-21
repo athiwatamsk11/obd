@@ -1,4 +1,5 @@
 // หน้าปัดวงรอบเครื่อง: วงนอกเป็นรอบ ข้างในเป็นตัวเลขความเร็วและรอบ
+import { glide } from './glide.js';
 import { symbol } from './icons.js';
 
 const C = 179, R = 166;
@@ -28,7 +29,7 @@ function draw(redline) {
   }
   root.innerHTML = `<svg viewBox="0 0 358 326" role="img" aria-label="วัดรอบและความเร็ว">
     <path class="track" d="${arc(FROM, FROM + SWEEP)}"/><path class="red"/>
-    <path class="value" pathLength="1" d="${arc(FROM, FROM + SWEEP)}"/>${marks}<path class="mark off" d="M${C} ${C - 156}V${C - 176}"/>
+    <path class="value" pathLength="1" d="${arc(FROM, FROM + SWEEP)}"/>${marks}
     <g data-ring="0D"><text class="big" x="${C}" y="208">--</text><text class="unit" x="${C}" y="236">${UNITS['0D']}</text>${symbol('0D', 129, 230, 1, 'data-by')}</g>
     <g data-ring="0C"><text class="small" x="${C}" y="296">--</text><text class="unit" x="${C}" y="319">${UNITS['0C']}</text>${symbol('0C', 143, 313, 0.9, 'data-by')}</g></svg>`;
   root.querySelector('.red').setAttribute('d', arc(angleOf(redline), FROM + SWEEP));
@@ -40,13 +41,6 @@ export function setRingRedline(rpm, max) {
   draw(rpm);
 }
 
-/** ขีดรอบสูงสุดล่าสุด */
-export function setRingHold(rpm) {
-  const mark = root.querySelector('.mark');
-  mark.classList.toggle('off', rpm == null);
-  if (rpm != null) mark.style.transform = `rotate(${angleOf(Math.min(MAX, rpm))}deg)`;
-}
-
 export function setRing(id, value, bad = false, note = '') {
   const group = root.querySelector(`[data-ring="${id}"]`);
   const [number, unit] = group.children;
@@ -55,6 +49,7 @@ export function setRing(id, value, bad = false, note = '') {
   group.classList.toggle('bad', bad);
   if (id !== '0C') return;
   const share = Math.min(1, Math.max(0, (value ?? 0) / MAX));
-  root.querySelector('.value').style.strokeDasharray = `${share} 2`;
+  const bar = root.querySelector('.value');
+  glide(bar, share, (s) => { bar.style.strokeDasharray = `${s.toFixed(4)} 2`; });
   root.querySelector('.value').classList.toggle('bad', bad);
 }

@@ -1,7 +1,7 @@
 import { beep, checkSound, refreshSound, resumeSound, soundReady, soundState, unlockSound, watchSound } from './alarm.js';
 import { BleTransport, isSupported } from './ble.js';
 import { brandOf } from './brand.js';
-import { calmCharge, carKey, choices, derivable, derivedList, dialOf, FAST, MAX_PICKS, newCar, required, slotChoices, slotOf, slowList } from './car.js';
+import { calmCharge, carKey, choices, derivable, derivedList, dialOf, FAST, MAX_PICKS, newCar, required, slotChoices, singleOrder, slotOf, slowList } from './car.js';
 import { calibrate, DERIVED, FUELS, fuelPid, META } from './derived.js';
 import { Elm327, PIDS } from './elm327.js';
 import { gallery, showFace } from './faces.js';
@@ -457,10 +457,10 @@ async function poll(current, supported, live) {
       }
       continue;
     }
-    // อ่านทีละค่า: ค่าที่เปลี่ยนเร็วอ่านทุกรอบ ค่าที่ใช้คิดน้ำมันทุก 3 รอบ ที่เหลือสลับกันรอบละหนึ่งค่า
-    const turn = burn && round % 3 === 2 ? burn : slow[next++ % slow.length];
-    if (turn === slow[0]) cycled();
-    for (const id of [...fast, turn]) if (!await readOne(id)) return;
+    const { order, next: after, wrapped } = singleOrder(car, fast, burn, round, next);
+    next = after;
+    if (wrapped) cycled();
+    for (const id of order) if (!await readOne(id)) return;
   }
 }
 

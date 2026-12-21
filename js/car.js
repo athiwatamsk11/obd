@@ -59,6 +59,19 @@ export function slowList(car) {
   return [...new Set([...(has.has('05') ? ['05'] : []), ...picks, ...required(car)]), 'volt'];
 }
 
+/**
+ * ลำดับเมื่อรถตอบได้ทีละค่า รถที่มีบูสต์: รอบเครื่องสองครั้งต่อรอบให้เข็มตามทัน ความเร็วและบูสต์รอบละครั้ง
+ * ค่าที่เปลี่ยนช้าอ่านรอบเว้นรอบ รถอื่น: ค่าเร็วทุกรอบ ค่าที่ใช้คิดน้ำมันทุก 3 รอบ ที่เหลือสลับกัน
+ */
+export function singleOrder(car, fast, burn, round, next) {
+  const quick = car.boost && !burn && slowList(car).includes('0B') && fast.length === 2;
+  const rest = slowList(car).filter((id) => id !== burn && !(quick && id === '0B'));
+  const order = quick ? ['0C', '0D', '0C', '0B'] : [...fast];
+  if (quick && round % 2) return { order, next, wrapped: false };
+  if (burn && round % 3 === 2) return { order: [...order, burn], next, wrapped: false };
+  return { order: [...order, rest[next % rest.length]], next: next + 1, wrapped: next % rest.length === 0 };
+}
+
 export const slotChoices = (car) => [
   ...(car.boost ? ['boost'] : []), ...derivedList(car), ...slowList(car).filter((id) => !FIXED.includes(id) && !PIDS[id]?.show),
 ];
