@@ -5,12 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#04070b">
   <meta name="robots" content="noindex">
-  <title>ทดสอบ OBD ผ่าน BLE</title>
+  <title>หน้าปัดรถ OBD</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="style.css?v=db30030e">
+  <link rel="stylesheet" href="style.css?v=a40a9ca5">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Kanit:wght@500&amp;family=Chakra+Petch:wght@500;600;700&amp;family=Saira+Condensed:wght@500;600;700&amp;display=swap" media="print" onload="this.media='all'">
-  <script type="importmap">{"imports": {"./js/alarm.js": "./js/alarm.js?v=392f5466", "./js/app.js": "./js/app.js?v=d701f4dd", "./js/ble.js": "./js/ble.js?v=48e02d67", "./js/boost.js": "./js/boost.js?v=db18acfb", "./js/car.js": "./js/car.js?v=710a4ee0", "./js/cluster.js": "./js/cluster.js?v=7b7e1f9d", "./js/elm327.js": "./js/elm327.js?v=4581f030", "./js/faces.js": "./js/faces.js?v=c39900e1", "./js/icons.js": "./js/icons.js?v=0d77cf4d", "./js/recorder.js": "./js/recorder.js?v=edae9839", "./js/report.js": "./js/report.js?v=4092b00a", "./js/ring.js": "./js/ring.js?v=b6111bac", "./js/scan.js": "./js/scan.js?v=594398fe", "./js/settings.js": "./js/settings.js?v=4ff2a877", "./js/simulator.js": "./js/simulator.js?v=4fefe649", "./js/sprint.js": "./js/sprint.js?v=49d031a0", "./js/trip.js": "./js/trip.js?v=d5d69284", "./js/view.js": "./js/view.js?v=7e4d5173"}}</script>
-  <script type="module" src="js/app.js?v=d701f4dd"></script>
+  <script type="importmap">{"imports": {"./js/alarm.js": "./js/alarm.js?v=392f5466", "./js/app.js": "./js/app.js?v=906da198", "./js/bars.js": "./js/bars.js?v=d8f8c3cb", "./js/ble.js": "./js/ble.js?v=48e02d67", "./js/boost.js": "./js/boost.js?v=db18acfb", "./js/brand.js": "./js/brand.js?v=a2be79bc", "./js/car.js": "./js/car.js?v=22caabf0", "./js/cluster.js": "./js/cluster.js?v=a9ee9b6d", "./js/derived.js": "./js/derived.js?v=a40d8cf4", "./js/elm327.js": "./js/elm327.js?v=6fda33dc", "./js/faces.js": "./js/faces.js?v=c7fefec5", "./js/icons.js": "./js/icons.js?v=a0270e1c", "./js/recorder.js": "./js/recorder.js?v=643fc0e7", "./js/report.js": "./js/report.js?v=4092b00a", "./js/ring.js": "./js/ring.js?v=813df451", "./js/scan.js": "./js/scan.js?v=f71a7890", "./js/settings.js": "./js/settings.js?v=4ff2a877", "./js/simulator.js": "./js/simulator.js?v=963b5446", "./js/sprint.js": "./js/sprint.js?v=532a1632", "./js/trip.js": "./js/trip.js?v=10d01310", "./js/view.js": "./js/view.js?v=75305cd6"}}</script>
+  <script type="module" src="js/app.js?v=906da198"></script>
 </head>
 <body>
   <header>
@@ -57,120 +57,234 @@
     <section id="tab-graph" class="tab" hidden>
       <div class="head">
         <h1>ทริปนี้</h1>
-        <button id="trip-reset">เริ่มทริปใหม่</button>
+        <button id="trip-reset" class="quiet">เริ่มทริปใหม่</button>
       </div>
-      <dl id="trip">
-        <div><dt>ระยะทางโดยประมาณ</dt><dd><output id="trip-km">0.0</output> กม.</dd></div>
-        <div><dt>เวลาที่รถวิ่ง</dt><dd><output id="trip-time">0:00</output> ชม.</dd></div>
-        <div><dt>ความเร็วเฉลี่ย</dt><dd><output id="trip-average">0</output> กม./ชม.</dd></div>
-        <div><dt>ความเร็วสูงสุด</dt><dd><output id="trip-speed">0</output> กม./ชม.</dd></div>
-        <div><dt>หม้อน้ำสูงสุด</dt><dd><output id="trip-temp">–</output> °C</dd></div>
-        <div><dt>บูสต์สูงสุด</dt><dd><output id="trip-boost">0.00</output> bar</dd></div>
-      </dl>
-      <div>
-        <h2>บันทึกการขับ</h2>
-        <p id="drive-info" class="note"></p>
+      <div class="subtabs" role="tablist" aria-label="หมวดของทริป" data-tabs="trip">
+        <button role="tab" id="t-trip-sum" aria-controls="p-trip-sum" aria-selected="true">สรุป</button>
+        <button role="tab" id="t-trip-chart" aria-controls="p-trip-chart" aria-selected="false">กราฟ</button>
+        <button role="tab" id="t-trip-file" aria-controls="p-trip-file" aria-selected="false">ไฟล์</button>
       </div>
-      <div id="drive-actions" hidden>
-        <button id="save-drive">ส่งออกไฟล์</button>
-        <button id="copy-drive">คัดลอกข้อมูล</button>
+      <div class="panel" role="tabpanel" id="p-trip-sum" aria-labelledby="t-trip-sum">
+        <dl class="hero">
+          <div><dt>ระยะทางโดยประมาณ</dt><dd><output id="trip-km">0.0</output> กม.</dd></div>
+          <div><dt>เวลาที่รถวิ่ง</dt><dd><output id="trip-time">0:00</output> ชม.</dd></div>
+          <div><dt>จอดติดเครื่อง</dt><dd><output id="trip-idle">0</output> นาที<span id="trip-idle-fuel"></span></dd></div>
+        </dl>
+        <div class="group fuel-row" hidden>
+          <h2>น้ำมัน <small>ค่าประมาณ</small></h2>
+          <dl class="stats">
+            <div class="wide"><dt>สิ้นเปลืองเฉลี่ย</dt><dd><output id="trip-economy">–</output> กม./ลิตร</dd></div>
+            <div><dt>ใช้ไป</dt><dd><output id="trip-fuel">0.00</output> ลิตร</dd></div>
+            <div><dt>ค่าน้ำมัน</dt><dd><output id="trip-cost">–</output> บาท</dd></div>
+          </dl>
+        </div>
+        <div class="group">
+          <h2>ความเร็ว</h2>
+          <dl class="stats">
+            <div><dt>เฉลี่ย</dt><dd><output id="trip-average">0</output> กม./ชม.</dd></div>
+            <div><dt>สูงสุด</dt><dd><output id="trip-speed">0</output> กม./ชม.</dd></div>
+          </dl>
+        </div>
+        <div class="group">
+          <h2>เครื่องยนต์</h2>
+          <dl class="stats">
+            <div><dt>หม้อน้ำสูงสุด</dt><dd><output id="trip-temp">–</output> °C</dd></div>
+            <div><dt>บูสต์สูงสุด</dt><dd><output id="trip-boost">0.00</output> bar</dd></div>
+          </dl>
+        </div>
       </div>
-      <div class="head">
-        <h2>กราฟ</h2>
-        <fieldset>
+      <div class="panel" role="tabpanel" id="p-trip-chart" aria-labelledby="t-trip-chart" hidden>
+        <fieldset class="seg">
           <legend class="sr">ช่วงเวลา</legend>
-          <label><input type="radio" name="range" value="60" checked><span>1 นาที</span></label>
-          <label><input type="radio" name="range" value="300"><span>5 นาที</span></label>
+          <label><input type="radio" name="range" value="60" checked><span>1 นาทีล่าสุด</span></label>
+          <label><input type="radio" name="range" value="300"><span>5 นาทีล่าสุด</span></label>
         </fieldset>
+        <p id="graph-empty" class="empty">กราฟจะเริ่มวาดเมื่อรถส่งค่ามา</p>
+        <div id="charts"></div>
       </div>
-      <p id="graph-empty" class="empty">กราฟจะเริ่มวาดเมื่อรถส่งค่ามา</p>
-      <div id="charts"></div>
+      <div class="panel" role="tabpanel" id="p-trip-file" aria-labelledby="t-trip-file" hidden>
+        <div class="group">
+          <h2>บันทึกการขับ</h2>
+          <div class="card">
+            <p id="drive-info"></p>
+            <p class="note">เก็บค่าทุกวินาทีไว้ในเครื่องนี้ ไม่ส่งไปไหนเอง</p>
+            <div id="drive-actions" hidden>
+              <button id="save-drive" class="primary">ส่งออกไฟล์</button>
+              <button id="copy-drive">คัดลอกข้อมูล</button>
+            </div>
+          </div>
+        </div>
+      </div>
     </section>
 
     <section id="tab-scan" class="tab" hidden>
       <h1>ตรวจรถ</h1>
-      <p class="note">อ่านโค้ดปัญหา ข้อมูลรถ และเซ็นเซอร์ทุกตัวที่รถรองรับ ไม่ลบโค้ดและไม่แก้ไขอะไรในรถ</p>
-      <button id="scan" class="primary" hidden>สแกนข้อมูลรถ</button>
-      <p id="scan-need" class="empty">ต่อรถก่อน แล้วปุ่มสแกนจะขึ้นตรงนี้</p>
+      <div class="card">
+        <p class="note">อ่านโค้ดปัญหา ข้อมูลรถ และเซ็นเซอร์ทุกตัวที่รถรองรับ ไม่ลบโค้ดและไม่แก้ไขอะไรในรถ</p>
+        <button id="scan" class="primary" hidden>สแกนข้อมูลรถ</button>
+        <div id="scan-need">
+          <p>ต้องต่อกับรถก่อนจึงจะสแกนได้</p>
+          <button data-go="link">ไปหน้าเชื่อมต่อ</button>
+        </div>
+      </div>
       <div id="report" hidden>
         <p id="verdict"></p>
-        <div id="report-body"></div>
+      <div class="subtabs" role="tablist" aria-label="หมวดของผลสแกน" data-tabs="scan">
+        <button role="tab" id="t-scan-code" aria-controls="p-scan-code" aria-selected="true">โค้ดปัญหา</button>
+        <button role="tab" id="t-scan-sensor" aria-controls="p-scan-sensor" aria-selected="false">เซ็นเซอร์</button>
+        <button role="tab" id="t-scan-car" aria-controls="p-scan-car" aria-selected="false">ข้อมูลรถ</button>
+      </div>
+      <div class="panel" role="tabpanel" id="p-scan-code" aria-labelledby="t-scan-code">
+      </div>
+      <div class="panel" role="tabpanel" id="p-scan-sensor" aria-labelledby="t-scan-sensor" hidden>
+      </div>
+      <div class="panel" role="tabpanel" id="p-scan-car" aria-labelledby="t-scan-car" hidden>
+      </div>
         <button id="copy-report">คัดลอกผลสแกน</button>
       </div>
     </section>
 
     <section id="tab-link" class="tab" hidden>
       <h1>เชื่อมต่อ</h1>
-      <label for="protocol">โปรโตคอลของรถ
-        <select id="protocol">
-          <option value="auto">หาให้อัตโนมัติ (รถทุกคัน)</option>
-          <option value="kwp">KWP (Sport Rider)</option>
-        </select>
-      </label>
-      <div class="actions">
-        <button id="connect" class="primary">เชื่อมต่ออะแดปเตอร์</button>
-        <button id="simulate">ลองแบบจำลอง</button>
-        <button id="retry" class="primary" hidden>ลองต่อกับรถอีกครั้ง</button>
-        <button id="disconnect" hidden>ตัดการเชื่อมต่อ</button>
+      <div class="subtabs" role="tablist" aria-label="หมวดของการเชื่อมต่อ" data-tabs="link">
+        <button role="tab" id="t-link-main" aria-controls="p-link-main" aria-selected="true">การเชื่อมต่อ</button>
+        <button role="tab" id="t-link-log" aria-controls="p-link-log" aria-selected="false">บันทึกและแก้ปัญหา</button>
       </div>
+      <div class="panel" role="tabpanel" id="p-link-main" aria-labelledby="t-link-main">
       <ol id="steps" class="rows">
         <li data-step="browser"><b>เบราว์เซอร์รองรับ BLE</b><span></span></li>
         <li data-step="ble"><b>ต่อ BLE กับอะแดปเตอร์</b><span></span></li>
         <li data-step="elm"><b>อะแดปเตอร์ตอบคำสั่ง ELM327</b><span></span></li>
         <li data-step="ecu"><b>รถตอบข้อมูล</b><span></span></li>
       </ol>
-      <h2>บันทึกสำหรับส่งตรวจ</h2>
-      <p id="report-ready" class="note">เก็บให้เองทุกครั้งที่ต่อรถ ต่อไม่ติดก็เก็บ ไม่มีเลขตัวถังอยู่ในไฟล์</p>
       <div class="actions">
-        <button id="save-report">ส่งไฟล์บันทึก</button>
-        <button id="survey" hidden>เก็บข้อมูลรถใหม่</button>
+        <button id="connect" class="primary">เชื่อมต่ออะแดปเตอร์</button>
+        <button id="retry" class="primary" hidden>ลองต่อกับรถอีกครั้ง</button>
+        <button id="simulate">ลองแบบจำลอง</button>
+        <button id="disconnect" hidden>ตัดการเชื่อมต่อ</button>
       </div>
-      <details>
+      <div class="group">
+        <h2>ภาษาที่ใช้คุยกับรถ</h2>
+        <div class="card">
+          <label for="protocol">โปรโตคอล
+            <select id="protocol">
+              <option value="auto">หาให้อัตโนมัติ (รถทุกคัน)</option>
+              <option value="kwp">KWP (Sport Rider)</option>
+            </select>
+          </label>
+        </div>
+      </div>
+      </div>
+      <div class="panel" role="tabpanel" id="p-link-log" aria-labelledby="t-link-log" hidden>
+      <div class="group">
+        <h2>ไฟล์สำหรับส่งตรวจ</h2>
+        <div class="card">
+          <p id="report-ready" class="note">เก็บให้เองทุกครั้งที่ต่อรถ ต่อไม่ติดก็เก็บ ไม่มีเลขตัวถังอยู่ในไฟล์</p>
+          <button id="save-report" class="primary">ส่งไฟล์บันทึก</button>
+          <button id="survey" hidden>เก็บข้อมูลรถใหม่</button>
+        </div>
+      </div>
+      <details class="card">
         <summary>บันทึกการสื่อสาร</summary>
         <button id="copy">คัดลอกบันทึก</button>
         <pre id="log"></pre>
       </details>
+      </div>
     </section>
 
     <section id="tab-set" class="tab" hidden>
       <h1>ตั้งค่า</h1>
-      <div class="head">
-        <span>เสียงเตือน</span>
-        <fieldset>
-          <legend class="sr">เสียงเตือน</legend>
-          <label><input type="radio" name="sound" value="on" checked><span>เปิด</span></label>
-          <label><input type="radio" name="sound" value="off"><span>ปิด</span></label>
-        </fieldset>
+      <div class="subtabs" role="tablist" aria-label="หมวดของการตั้งค่า" data-tabs="set">
+        <button role="tab" id="t-set-car" aria-controls="p-set-car" aria-selected="true">รถ</button>
+        <button role="tab" id="t-set-show" aria-controls="p-set-show" aria-selected="false">ค่าที่แสดง</button>
+        <button role="tab" id="t-set-alert" aria-controls="p-set-alert" aria-selected="false">การเตือน</button>
+        <button role="tab" id="t-set-look" aria-controls="p-set-look" aria-selected="false">หน้าจอ</button>
       </div>
-      <button id="try-sound">ลองฟังเสียงเตือน</button>
-      <div class="head">
-        <span>สีหน้าจอ</span>
-        <fieldset>
-          <legend class="sr">สีหน้าจอ</legend>
-          <label><input type="radio" name="theme" value="amber"><span>อำพัน</span></label>
-          <label><input type="radio" name="theme" value="orange"><span>ส้ม</span></label>
-          <label><input type="radio" name="theme" value="blue" checked><span>ฟ้า</span></label>
-          <label><input type="radio" name="theme" value="light"><span>สว่าง</span></label>
-        </fieldset>
+      <div class="panel" role="tabpanel" id="p-set-car" aria-labelledby="t-set-car">
+        <p class="car-none empty">ต่อกับรถหนึ่งครั้งก่อน แล้วตั้งค่าของคันนั้นได้ที่นี่ แต่ละคันจำแยกกัน</p>
+        <div class="car">
+          <div class="group">
+            <h2>ข้อมูลรถ</h2>
+            <div class="card">
+              <label for="car-name">ชื่อรถ <input id="car-name" type="text" maxlength="30" autocomplete="off"></label>
+              <label class="switch"><span><b>มีเทอร์โบ</b><small>ปิดแล้วจะซ่อนบูสต์ทุกหน้าจอ</small></span><input id="car-turbo" type="checkbox" role="switch"></label>
+            </div>
+          </div>
+          <div id="fuel" class="group">
+            <h2>น้ำมัน</h2>
+            <div class="card">
+              <label for="fuel-type">ชนิดน้ำมันที่เติม <select id="fuel-type"></select></label>
+              <label for="fuel-price">ราคาต่อลิตร (บาท) <input id="fuel-price" type="number" inputmode="decimal" min="0" step="0.01" placeholder="เช่น 35.50"></label>
+          <details>
+            <summary>เทียบกับที่เติมจริง</summary>
+            <p class="note">เติมเต็มถัง กดเริ่มทริปใหม่ ใช้รถจนเติมเต็มถังอีกครั้ง แล้วใส่จำนวนลิตรที่เติม ต้องต่อแอปไว้ตลอดช่วงนั้น <span id="fuel-factor"></span></p>
+            <label for="fuel-actual">เติมจริง (ลิตร) <input id="fuel-actual" type="number" inputmode="decimal" min="0" step="0.01"></label>
+            <button id="fuel-match">ปรับให้ตรง</button>
+            <p id="fuel-said" class="note" role="status"></p>
+          </details>
+            </div>
+          </div>
+        </div>
       </div>
-      <p class="note">สีนี้ใช้กับแบบเข็ม ดิจิทัล และวง แบบอื่นมีสีของตัวเอง</p>
-      <button data-go="faces">เลือกหน้าจอ</button>
-      <h2>รถคันนี้</h2>
-      <p id="car-none" class="note">ต่อกับรถหนึ่งครั้งก่อน แล้วเลือกค่าที่จะแสดงได้ที่นี่ แต่ละคันจำแยกกัน</p>
-      <div id="car" hidden>
-        <label for="car-name">ชื่อรถ <input id="car-name" type="text" maxlength="30" autocomplete="off"></label>
-        <label class="switch"><span><b>มีเทอร์โบ</b><small>ปิดแล้วจะซ่อนบูสต์ทุกหน้าจอ</small></span><input id="car-turbo" type="checkbox" role="switch"></label>
-        <label for="car-slot">ช่องที่ 4 บนหน้าปัด <select id="car-slot"></select></label>
-        <details>
-          <summary>เลือกค่าที่จะอ่าน</summary>
-          <p class="note"><span id="picks-count"></span> ค่าที่เลือกอยู่ในหน้าจอ “รายการค่า” และกราฟ ยิ่งเลือกมาก แต่ละค่ายิ่งอัปเดตช้า <span id="pace"></span></p>
-          <ul id="picks"></ul>
-        </details>
+      <div class="panel" role="tabpanel" id="p-set-show" aria-labelledby="t-set-show" hidden>
+        <p class="car-none empty">ต่อกับรถหนึ่งครั้งก่อน แล้วเลือกค่าของคันนั้นได้ที่นี่</p>
+        <div class="car">
+          <div class="group">
+            <h2>บนหน้าปัด</h2>
+            <div class="card">
+              <label for="car-slot">ช่องที่ 4 <select id="car-slot"></select></label>
+            </div>
+          </div>
+          <div class="group">
+            <h2>คำนวณให้ <small>ค่าประมาณ</small></h2>
+            <ul id="derived" class="rows"></ul>
+          </div>
+          <div class="group">
+            <h2>อ่านจากรถ <small id="picks-count"></small></h2>
+            <p class="note">ค่าที่เลือกอยู่ในหน้าจอ “รายการค่า” และกราฟ ยิ่งเลือกมาก แต่ละค่ายิ่งอัปเดตช้า <span id="pace"></span></p>
+            <ul id="picks" class="rows"></ul>
+          </div>
+        </div>
       </div>
-      <h2>การแจ้งเตือน</h2>
-      <p class="note">หัวข้อที่เปิดไว้จะขึ้นสีแดงบนหน้าปัดและมีเสียง ตัวเลขเริ่มต้นเป็นค่าทั่วไป ไม่ใช่สเปกของรถคันนี้ และจำแยกตามรถ</p>
-      <ul id="alerts"></ul>
-      <button id="alerts-reset">คืนค่าการแจ้งเตือนเริ่มต้น</button>
+      <div class="panel" role="tabpanel" id="p-set-alert" aria-labelledby="t-set-alert" hidden>
+        <div class="group">
+          <h2>เสียง</h2>
+          <div class="card">
+            <fieldset class="seg">
+              <legend class="sr">เสียงเตือน</legend>
+              <label><input type="radio" name="sound" value="on" checked><span>เปิดเสียง</span></label>
+              <label><input type="radio" name="sound" value="off"><span>ปิดเสียง</span></label>
+            </fieldset>
+            <button id="try-sound">ลองฟังเสียงเตือน</button>
+          </div>
+        </div>
+        <div class="group">
+          <h2>เรื่องที่จะเตือน</h2>
+          <p class="note">หัวข้อที่เปิดไว้จะขึ้นสีแดงบนหน้าปัดและมีเสียง ตัวเลขเริ่มต้นเป็นค่าทั่วไป ไม่ใช่สเปกของรถคันนี้ และจำแยกตามรถ</p>
+          <ul id="alerts" class="rows"></ul>
+        </div>
+        <button id="alerts-reset">คืนค่าการแจ้งเตือนเริ่มต้น</button>
+      </div>
+      <div class="panel" role="tabpanel" id="p-set-look" aria-labelledby="t-set-look" hidden>
+        <div class="group">
+          <h2>แบบหน้าปัด</h2>
+          <div class="card">
+            <p class="note">บนหน้าปัด ปัดซ้ายขวาเพื่อเปลี่ยนได้เลย</p>
+            <button data-go="faces" class="primary">เลือกแบบหน้าปัด</button>
+          </div>
+        </div>
+        <div class="group">
+          <h2>ชุดสี</h2>
+          <fieldset class="swatches">
+            <legend class="sr">สีหน้าจอ</legend>
+          <label><input type="radio" name="theme" value="blue" checked><span><i style="background: #62c8ff"></i>ฟ้า</span></label>
+          <label><input type="radio" name="theme" value="orange"><span><i style="background: #ff7a1a"></i>ส้ม</span></label>
+          <label><input type="radio" name="theme" value="amber"><span><i style="background: #ffc44d"></i>อำพัน</span></label>
+          <label><input type="radio" name="theme" value="light"><span><i style="background: #f1f4f2"></i>สว่าง</span></label>
+          </fieldset>
+          <p class="note">ใช้กับแบบเข็ม ดิจิทัล และวงแหวน แบบอื่นมีสีของตัวเอง</p>
+        </div>
+      </div>
     </section>
   </main>
 
