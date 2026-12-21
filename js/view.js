@@ -197,7 +197,7 @@ export const setSound = (on) => { soundOn = on; };
 // ค่ามาถี่ขึ้นแล้ว จึงกำหนดเวลาขั้นต่ำ กันแรงดันตกชั่วขณะตอนสตาร์ตหรือค่ากระโดดครั้งเดียวทำให้เตือน
 const HOLD_MS = { volt: 2000, '05': 1000 };
 // แต่ละหัวข้อนับแยกกัน ถ้าเตือนพร้อมกันเสียงจะไม่ซ้อน
-const checks = Object.fromEntries(Object.keys(ALERTS).map((key) => [key, createAlarm(() => !soundOn || beep(), HOLD_MS[ALERTS[key].id])]));
+const checks = Object.fromEntries(Object.keys(ALERTS).map((key) => [key, createAlarm(() => !soundOn || beep(), key === 'chargeLow' ? 5000 : HOLD_MS[ALERTS[key].id])]));
 
 /** ใช้เกณฑ์เตือนชุดใหม่ทันที */
 export function setAlerts(next, max = 6000) {
@@ -274,7 +274,7 @@ export function clearValues() {
 function paint(id) {
   const value = latest.get(id);
   let [state, note] = judge(alerts, id, value, latest.get('0C')) ?? ['', null];
-  setFace(id, value, state === 'bad', note);
+  setFace(id, value, state === 'bad', note?.replace(/^⚠ .*?(ต่ำกว่า|ถึง)/, '⚠ $1')); // ชื่อค่าอยู่บนวงแล้ว ข้อความยาวจะทับขอบ
   if (id === '0C') {
     drawBlocks(value);
     $('tab-dash').classList.toggle('over', (value ?? 0) >= alerts.rpm.limit); // ทั้งวงเป็นสีแดง

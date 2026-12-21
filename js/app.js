@@ -1,7 +1,7 @@
-import { beep, resumeSound, soundReady, unlockSound, watchSound } from './alarm.js';
+import { beep, checkSound, refreshSound, resumeSound, soundReady, soundState, unlockSound, watchSound } from './alarm.js';
 import { BleTransport, isSupported } from './ble.js';
 import { brandOf } from './brand.js';
-import { carKey, choices, derivable, derivedList, dialOf, FAST, MAX_PICKS, newCar, required, slotChoices, slotOf, slowList } from './car.js';
+import { calmCharge, carKey, choices, derivable, derivedList, dialOf, FAST, MAX_PICKS, newCar, required, slotChoices, slotOf, slowList } from './car.js';
 import { calibrate, DERIVED, FUELS, fuelPid, META } from './derived.js';
 import { Elm327, PIDS } from './elm327.js';
 import { gallery, showFace } from './faces.js';
@@ -276,6 +276,7 @@ async function connectCar(current, everyProtocol = false) {
     holdScreen(current);
     current.supported = supported;
     current.carTries = 0;
+    refreshSound();
     noteDrive('car_connected');
     const simulated = transport instanceof SimulatorTransport;
     useCar(simulated ? 'sim' : carKey(supported), supported, simulated || elm.protocolName === OWN_CAR);
@@ -291,7 +292,9 @@ async function connectCar(current, everyProtocol = false) {
         return '';
       });
       if (!live()) return;
-      current.brand = brandOf(parseVin(reply));
+      const vin = parseVin(reply);
+      current.brand = brandOf(vin);
+      if (!current.brand) log('info', `ยี่ห้อ: ${vin ? 'อ่านเลขตัวถังได้ครบ แต่ไม่รู้จักรหัสผู้ผลิต' : /4902/.test(reply.replace(/\s/g, '')) ? 'รถตอบ แต่เลขตัวถังไม่ครบหรือว่าง' : 'รถไม่ส่งเลขตัวถัง'}`);
       if (current.brand) {
         paintLink();
         if (['รถเบนซิน', 'รถคันใหม่'].includes(car.name)) changeCar({ name: current.brand });
@@ -709,13 +712,20 @@ function pressTwice(id, ask, action) {
 pressTwice('trip-reset', 'กดอีกครั้ง ล้างบันทึกด้วย', resetTrip);
 window.addEventListener('pagehide', () => { saveTrip(); keepReport(); });
 
-document.addEventListener('click', unlockSound);
+for (const touch of ['click', 'touchend']) document.addEventListener(touch, unlockSound);
 // เสียงถูกหยุดโดยไม่มีใครรู้อันตรายกว่าไม่มีเสียง จึงต้องบอกบนจอ
 function paintMuted() {
   const wanted = document.querySelector('[name="sound"]:checked').value === 'on';
   $('muted').hidden = !session || !wanted || soundReady();
 }
-watchSound(paintMuted);
+let heardState = ''; let soundNotes = 0; // จำกัดจำนวนบรรทัด ไม่ให้เบียดข้อผิดพลาดอื่นในบันทึก
+watchSound(() => {
+  paintMuted();
+  const state = soundState();
+  if (session && state !== heardState && soundNotes++ < 60) log('info', `เสียงเตือน: ${state}`);
+  heardState = state;
+});
+setInterval(() => { if (session && document.visibilityState === 'visible') checkSound(); }, 1000);
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState !== 'visible') return;
   resumeSound();
@@ -742,7 +752,7 @@ function oldAlerts() { // เกณฑ์ที่ตั้งไว้ก่อ
 function useCar(id, supported, own) {
   carId = id;
   const saved = cars()[id];
-  car = { ...newCar(supported, own), ...saved };
+  car = calmCharge({ ...newCar(supported, own), ...saved });
   if (!saved) {
     if (own) car.alerts = oldAlerts();
     saveCar();
@@ -761,6 +771,7 @@ function lastCar() {
   const id = recall('car');
   const saved = cars()[id];
   car = saved ? { ...newCar(new Set(saved.pids), saved.dial === 6000), ...saved } : null;
+  if (car) car = calmCharge(car);
   carId = car ? id : null;
   applyCar();
 }

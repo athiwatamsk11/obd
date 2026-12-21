@@ -22,26 +22,66 @@ export function createAlarm(play, holdMs = 250) {
 
 let context = null;
 let busyUntil = 0;
+let clock = -1; // เวลาของระบบเสียงครั้งที่เช็กล่าสุด
+let frozen = false; // บอกว่าเล่นอยู่แต่เวลาไม่เดิน = ไม่มีเสียงออกจริง
+let failed = 0; // ปลุกไม่สำเร็จติดกันกี่ครั้ง
+let onState = () => {};
+
+function build() {
+  const Audio = globalThis.AudioContext ?? globalThis.webkitAudioContext;
+  if (!Audio) return;
+  context?.close?.()?.catch?.(() => {});
+  context = new Audio();
+  const own = context;
+  own.addEventListener('statechange', () => { if (own === context) onState(soundReady()); });
+  busyUntil = 0;
+  clock = -1;
+  frozen = false;
+  failed = 0;
+}
 
 /** เบราว์เซอร์ยอมให้มีเสียงหลังผู้ใช้แตะจอเท่านั้น จึงต้องเรียกจากการแตะ */
 export function unlockSound() {
-  const Audio = globalThis.AudioContext ?? globalThis.webkitAudioContext;
-  if (!Audio) return;
-  if (!context) {
-    context = new Audio();
-    context.addEventListener('statechange', () => onState(soundReady()));
-  }
+  // ปลุกตัวเดิมหลายครั้งแล้วไม่ฟื้น สร้างใหม่ตอนแตะจอซึ่งเป็นจังหวะที่ระบบยอม
+  if (!context || failed >= 3) build();
   resumeSound();
 }
 
-let onState = () => {};
 /** แจ้งเมื่อเสียงพร้อมหรือถูกระบบหยุดไป เช่น มีสายเข้าหรือสลับแอป */
 export const watchSound = (callback) => { onState = callback; };
-export const soundReady = () => context?.state === 'running';
+export const soundReady = () => context?.state === 'running' && !frozen;
+/** ใช้ลงบันทึก ไว้ไล่หาสาเหตุเวลาเสียงไม่ดัง */
+export const soundState = () => (!context ? 'ยังไม่เปิด' : frozen ? 'ค้าง' : context.state);
 
 /** ลองเปิดเสียงที่ถูกหยุดไปกลับมาเอง บางครั้งระบบจะยอมต่อเมื่อแตะจอ */
 export function resumeSound() {
-  if (context && !soundReady()) context.resume().catch(() => {});
+  if (!context || soundReady()) return;
+  const wake = () => context.resume().catch(() => {});
+  if (frozen) context.suspend().then(wake, wake);
+  else wake();
+}
+
+/** ปิดแล้วเปิดใหม่หนึ่งครั้ง เหมือนสลับแอปออกแล้วกลับมา ใช้หลังหน้าต่างเลือกบลูทูธซึ่งอาจทำให้เสียงเงียบทั้งที่ระบบบอกว่าพร้อม */
+export function refreshSound() {
+  if (!context) return;
+  const wake = () => context.resume().catch(() => {});
+  clock = -1;
+  context.suspend().then(wake, wake);
+}
+
+/** เรียกทุกวินาทีระหว่างต่อรถ: เสียงหยุดหรือค้างเมื่อไรให้ปลุกเอง ไม่ต้องรอสลับแอป */
+export function checkSound() {
+  if (!context) return;
+  const running = context.state === 'running';
+  const now = context.currentTime;
+  frozen = running && now === clock;
+  clock = running ? now : -1;
+  if (soundReady()) failed = 0;
+  else {
+    failed++;
+    resumeSound();
+  }
+  onState(soundReady());
 }
 
 export function beep() {

@@ -2,7 +2,7 @@
 // below = เตือนเมื่อต่ำกว่า, engine = ใช้เฉพาะตอนเครื่องติด (true) หรือดับ (false)
 export const ALERTS = {
   heat: { id: '05', name: 'หม้อน้ำร้อน', unit: '°C', limit: 105, min: 90, max: 115, step: 1, on: true, warn: 'ร้อนถึง' },
-  chargeLow: { id: 'volt', engine: true, below: true, name: 'ไฟชาร์จต่ำ', hint: 'ขณะเครื่องติด', unit: 'V', limit: 12.6, min: 12, max: 13.8, step: 0.1, on: true, warn: 'ไฟชาร์จต่ำกว่า' },
+  chargeLow: { id: 'volt', engine: true, below: true, name: 'ไฟชาร์จต่ำ', hint: 'ขณะเครื่องติด', unit: 'V', limit: 12.6, min: 11.5, max: 13.8, step: 0.1, on: true, warn: 'ไฟชาร์จต่ำกว่า' },
   chargeHigh: { id: 'volt', engine: true, name: 'ไฟชาร์จสูง', hint: 'ขณะเครื่องติด', unit: 'V', limit: 15, min: 14.4, max: 16, step: 0.1, on: true, warn: 'ไฟชาร์จถึง' },
   battery: { id: 'volt', engine: false, below: true, name: 'แบตอ่อน', hint: 'ขณะเครื่องดับ', unit: 'V', limit: 11.8, min: 11, max: 12.6, step: 0.1, on: true, warn: 'แบตต่ำกว่า' },
   boost: { id: 'boost', name: 'บูสต์เทอร์โบสูง', hint: 'ยังไม่มีค่าจากสเปกรถ ตั้งตามที่ช่างแนะนำ', unit: 'bar', limit: 1, min: 0.3, max: 1.5, step: 0.05, on: false, warn: 'บูสต์ถึง' },
@@ -52,6 +52,7 @@ export function judge(alerts, id, value, rpm) {
   }
   if (id === 'volt' && rpm != null) {
     if (rpm < 300) return ['', 'เครื่องดับอยู่'];
+    if (value < 12.6) return ['', 'ชาร์จน้อยอยู่'];
     return ['', alerts.chargeLow.on && alerts.chargeHigh.on ? 'ไฟชาร์จปกติ' : 'เครื่องติดอยู่'];
   }
   return null;

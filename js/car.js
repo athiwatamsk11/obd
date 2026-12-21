@@ -7,6 +7,8 @@ const USUAL = ['05', '5C', '0B', '0F', '10', '04', '11', '2F', '46'];
 const FIXED = ['0C', '0D', '05', '0F', 'volt']; // มีที่ของตัวเองบนหน้าปัดอยู่แล้ว
 const SLOT_ORDER = ['kmpl', '04', '2F', '11', '10', '46'];
 export const MAX_PICKS = 12;
+// Yaris ที่วัดจริงลดการชาร์จเหลือ 12.0–12.4 V เป็นช่วงยาวขณะขับ แล้วกลับขึ้นไปเอง
+const SMART_CHARGE = 11.8;
 
 export const carKey = (supported) => [...supported].sort().join('');
 
@@ -28,8 +30,16 @@ export function newCar(supported, own) {
     price: null,
     factor: 1,
     dial: petrol ? 8000 : 6000,
-    alerts: petrol ? { rpm: { on: false, limit: 6000 } } : null,
+    alerts: petrol ? { rpm: { on: false, limit: 6000 }, chargeLow: { on: true, limit: SMART_CHARGE } } : null,
   };
+}
+
+/** รถเบนซินที่จำเกณฑ์เริ่มต้นเดิม 12.6 ไว้ เปลี่ยนเป็นเกณฑ์ใหม่ครั้งเดียว ค่าที่ผู้ใช้ปรับเองไม่แตะ */
+export function calmCharge(car) {
+  if (!car.petrol || car.calm) return car;
+  const old = car.alerts?.chargeLow;
+  const limit = !old || old.limit === 12.6 ? SMART_CHARGE : old.limit;
+  return { ...car, calm: true, alerts: { ...car.alerts, chargeLow: { on: old?.on ?? true, limit } } };
 }
 
 /** ค่าคำนวณที่รถคันนี้ทำได้ และที่ผู้ใช้เปิดไว้ */
