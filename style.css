@@ -90,7 +90,7 @@ output { font-variant-numeric: tabular-nums; }
 #cluster .bad .value, #cluster .bad .unit { fill: #ff6a55; }
 #cluster .needle path { fill: #f0141e; }
 #cluster .needle .glow { opacity: .7; }
-#cluster .needle { transition: transform .55s ease-out; }
+#cluster .needle { transition: transform var(--glide, .55s) ease-out; }
 @media (prefers-reduced-motion: reduce) { #cluster .needle { transition: none; } }
 
 /* จอ LCD: พื้นดำกรอบฟ้า ใช้กับช่องค่าและบาร์ */
@@ -184,7 +184,7 @@ output { font-variant-numeric: tabular-nums; }
 #ring .mark { stroke: var(--text); stroke-width: 5; transform-origin: 179px 179px; }
 #ring .track { stroke: var(--line); }
 #ring .red { stroke: #8a241d; }
-#ring .value { stroke: var(--accent); stroke-dasharray: 0 2; transition: stroke-dasharray .4s linear; }
+#ring .value { stroke: var(--accent); stroke-dasharray: 0 2; transition: stroke-dasharray var(--glide, .4s) linear; }
 #ring .value.bad { stroke: #ff3b30; }
 #ring line { stroke: var(--text); stroke-width: 3; }
 #ring text { text-anchor: middle; fill: var(--text); font-variant-numeric: tabular-nums; }
@@ -236,8 +236,8 @@ output { font-variant-numeric: tabular-nums; }
 :is(#face, #faces) .unit { fill: var(--muted); font-weight: 500; }
 :is(#face, #faces) .gold [data-v] { fill: #ffd94d; }
 #face g.bad text { fill: #ff7467 !important; font-weight: 700; }
-[data-arc] { stroke-dasharray: 0 2; transition: stroke-dasharray .4s linear; }
-[data-needle] { transition: transform .4s linear; }
+[data-arc] { stroke-dasharray: 0 2; transition: stroke-dasharray var(--glide, .4s) linear; }
+[data-needle] { transition: transform var(--glide, .4s) linear; }
 [data-seg] > * { stroke: #252b33; }
 [data-seg] > .red { stroke: #4d1a1a; }
 [data-seg] > .on { stroke: var(--on); }
@@ -299,7 +299,7 @@ output { font-variant-numeric: tabular-nums; }
 
 /* แถบใต้ตัวเลข: พื้นแดงเข้ม = เขตเตือน, สีเหลือง = ใกล้ถึงแล้ว */
 .level { position: relative; display: block; height: 7px; margin-top: .2rem; overflow: hidden; border-radius: 4px; background: linear-gradient(90deg, #8f2a24 var(--low, 0%), var(--line) var(--low, 0%) var(--high, 100%), #8f2a24 var(--high, 100%)); }
-.level > i { position: absolute; inset: 0; border-radius: 4px; background: var(--accent); transform: scaleX(0); transform-origin: left; transition: transform .4s linear, background .2s; }
+.level > i { position: absolute; inset: 0; border-radius: 4px; background: var(--accent); transform: scaleX(0); transform-origin: left; transition: transform var(--glide, .4s) linear, background .2s; }
 .level.near > i { background: #ffc22e; }
 .bad .level > i { background: #fff; }
 [data-dial="needle"] #tiles .level { display: none; }
