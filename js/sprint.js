@@ -5,7 +5,7 @@ const GIVE_UP = 60_000;
 export function createSprint(targets = [60, 100]) {
   const goal = targets.at(-1);
   // wait = ต้องจอดนิ่งก่อน, ready = พร้อมออกตัว, run = กำลังจับ, done = ถึงเป้าแล้ว
-  const state = { phase: 'wait', elapsed: 0, times: {}, best: null };
+  const state = { phase: 'wait', elapsed: 0, times: {}, best: null, runs: [] };
   let last = null;
   let started = 0;
   return {
@@ -32,6 +32,7 @@ export function createSprint(targets = [60, 100]) {
         if (state.times[goal] !== undefined) {
           state.phase = 'done';
           state.elapsed = state.times[goal];
+          state.runs = [state.elapsed, ...state.runs].slice(0, 3); // ล่าสุดอยู่หน้า
           state.best = Math.min(state.best ?? Infinity, state.elapsed);
         } else if (state.elapsed > GIVE_UP) state.phase = 'wait';
       }

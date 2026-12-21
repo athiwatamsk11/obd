@@ -8,7 +8,9 @@ export class ElmError extends Error {
 }
 
 // สูตรตามมาตรฐาน SAE J1979 (mode 01)
+const FUEL_STATUS = { 0: 'ดับ', 1: 'เครื่องเย็น', 2: 'ปกติ', 4: 'เร่ง/ถอนคันเร่ง', 8: 'ผิดปกติ', 16: 'เซ็นเซอร์มีปัญหา' };
 export const PIDS = {
+  '03': { bytes: 2, name: 'ระบบจ่ายน้ำมัน', unit: '', digits: 0, decode: ([a]) => a, show: (v) => FUEL_STATUS[v] ?? 'ไม่ทราบ' },
   '04': { bytes: 1, name: 'ภาระเครื่อง', unit: '%', digits: 0, decode: ([a]) => (a * 100) / 255 },
   '05': { bytes: 1, name: 'อุณหภูมิหม้อน้ำ', unit: '°C', digits: 0, decode: ([a]) => a - 40 },
   '06': { bytes: 1, name: 'ปรับเชื้อเพลิงระยะสั้น แถว 1', unit: '%', digits: 1, decode: ([a]) => a / 1.28 - 100 },
@@ -34,12 +36,14 @@ export const PIDS = {
   '1F': { bytes: 2, name: 'เวลาตั้งแต่สตาร์ต', unit: 'วินาที', digits: 0, decode: ([a, b]) => a * 256 + b },
   '21': { bytes: 2, name: 'ระยะที่วิ่งขณะไฟเครื่องติด', unit: 'กม.', digits: 0, decode: ([a, b]) => a * 256 + b },
   '23': { bytes: 2, name: 'แรงดันรางเชื้อเพลิง', unit: 'kPa', digits: 0, decode: ([a, b]) => (a * 256 + b) * 10 },
+  '24': { bytes: 4, name: 'แลมบ์ดาจริง (แบบแรงดัน)', unit: 'λ', digits: 2, decode: ([a, b]) => (a * 256 + b) / 32768 },
   '2C': { bytes: 1, name: 'EGR ที่สั่ง', unit: '%', digits: 0, decode: ([a]) => (a * 100) / 255 },
   '2E': { bytes: 1, name: 'EVAP purge ที่สั่ง', unit: '%', digits: 0, decode: ([a]) => (a * 100) / 255 },
   '2F': { bytes: 1, name: 'ระดับเชื้อเพลิง', unit: '%', digits: 0, decode: ([a]) => (a * 100) / 255 },
   '30': { bytes: 1, name: 'รอบอุ่นเครื่องหลังลบโค้ด', unit: 'ครั้ง', digits: 0, decode: ([a]) => a },
   '31': { bytes: 2, name: 'ระยะทางหลังลบโค้ด', unit: 'กม.', digits: 0, decode: ([a, b]) => a * 256 + b },
   '33': { bytes: 1, name: 'ความกดอากาศ', unit: 'kPa', digits: 0, decode: ([a]) => a },
+  '34': { bytes: 4, name: 'แลมบ์ดาจริง', unit: 'λ', digits: 2, decode: ([a, b]) => (a * 256 + b) / 32768 },
   '3C': { bytes: 2, name: 'อุณหภูมิแคทาลิติก แถว 1 ตัวที่ 1', unit: '°C', digits: 0, decode: ([a, b]) => (a * 256 + b) / 10 - 40 },
   '3D': { bytes: 2, name: 'อุณหภูมิแคทาลิติก แถว 2 ตัวที่ 1', unit: '°C', digits: 0, decode: ([a, b]) => (a * 256 + b) / 10 - 40 },
   '3E': { bytes: 2, name: 'อุณหภูมิแคทาลิติก แถว 1 ตัวที่ 2', unit: '°C', digits: 0, decode: ([a, b]) => (a * 256 + b) / 10 - 40 },
@@ -125,6 +129,7 @@ const ATTEMPTS = {
     KWP_ECU13, AUTO, ...KWP, simple('3', 'ISO 9141-2'),
     simple('6', 'CAN 11/500'), simple('7', 'CAN 29/500'), simple('8', 'CAN 11/250'), simple('9', 'CAN 29/250'),
     simple('1', 'J1850 PWM'), simple('2', 'J1850 VPW'),
+    ...KWP_DIRECT, // ไว้ท้ายสุดเพราะมีเฉพาะรถเก่าบางรุ่นที่ต้องใช้
   ],
 };
 

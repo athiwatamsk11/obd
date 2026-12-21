@@ -1,4 +1,5 @@
 // สแกนข้อมูลจากรถแบบอ่านอย่างเดียว (ไม่มีคำสั่ง 04 ที่ใช้ลบโค้ด)
+import { brandOf } from './brand.js';
 import { PIDS, findError, parseMode01 } from './elm327.js';
 
 /**
@@ -164,9 +165,9 @@ export async function runScan(elm, supported, progress = () => {}) {
   const values = [];
   for (const [i, pid] of known.entries()) {
     progress(`กำลังอ่านเซ็นเซอร์ ${i + 1}/${known.length}`);
-    const { name, unit, digits = 0 } = PIDS[pid];
+    const { name, unit, digits = 0, show = (v) => v.toFixed(digits) } = PIDS[pid];
     try {
-      values.push({ pid, name, unit, text: (await elm.readPid(pid)).toFixed(digits) });
+      values.push({ pid, name, unit, text: show(await elm.readPid(pid)) });
     } catch (error) {
       if (error.code === 'CLOSED') throw error;
       values.push({ pid, name, unit: '', text: 'อ่านไม่ได้' });
@@ -193,6 +194,7 @@ export function describe(result) {
       ]),
     ] },
     { title: 'ข้อมูลรถ', rows: [
+      ...(brandOf(result.vin) ? [['ยี่ห้อ', brandOf(result.vin), '']] : []),
       ['เลขตัวถัง (VIN)', result.vin ?? 'อ่านไม่ได้', ''],
       ['โปรโตคอล', result.protocolName || 'อ่านไม่ได้', ''],
       ['แรงดันแบต', result.voltage == null ? 'อ่านไม่ได้' : `${result.voltage.toFixed(1)} V`, ''],

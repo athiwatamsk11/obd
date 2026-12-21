@@ -1,14 +1,16 @@
 import { beep, resumeSound, soundReady, unlockSound, watchSound } from './alarm.js';
 import { BleTransport, isSupported } from './ble.js';
-import { carKey, choices, dialOf, FAST, MAX_PICKS, newCar, slotChoices, slotOf, slowList } from './car.js';
+import { brandOf } from './brand.js';
+import { carKey, choices, derivable, derivedList, dialOf, FAST, MAX_PICKS, newCar, required, slotChoices, slotOf, slowList } from './car.js';
+import { calibrate, DERIVED, FUELS, fuelPid, META } from './derived.js';
 import { Elm327, PIDS } from './elm327.js';
 import { gallery, showFace } from './faces.js';
 import { createReport, survey } from './report.js';
-import { describe, runScan, toText, verdict } from './scan.js';
+import { describe, parseVin, runScan, toText, verdict } from './scan.js';
 import { ALERTS, limitText, nudge, readAlerts } from './settings.js';
 import { SimulatorTransport } from './simulator.js';
 import {
-  clearValues, drawCharts, driveFile, initView, noteDrive, resetHistory, resetTrip, saveTrip, setAlerts, setSensors, setSound, show, useTrip,
+  clearValues, drawCharts, driveFile, initView, noteDrive, resetHistory, resetTrip, saveTrip, scaleTripFuel, setAlerts, setBaro, setFuel, setSensors, setSound, show, tripFuel, useTrip,
 } from './view.js';
 
 const $ = (id) => document.getElementById(id);
@@ -19,8 +21,11 @@ let session = null; // { transport, elm } ของการเชื่อม�
 const logLines = [];
 const report = createReport();
 
+let askedVin = false;
 function log(kind, text) {
   report.add(kind, text);
+  if (kind === 'tx') askedVin = text.startsWith('0902');
+  else if (kind === 'rx' && askedVin) text = '[ซ่อนเลขตัวถัง]';
   const mark = { tx: '→', rx: '←', err: '!', info: '·' }[kind];
   const time = new Date().toTimeString().slice(0, 8);
   logLines.push(`${time} ${mark} ${text.replace(/[\r\n]+/g, ' | ')}`);
@@ -34,7 +39,7 @@ function log(kind, text) {
 
 function step(name, state, text) {
   const row = document.querySelector(`[data-step="${name}"]`);
-  row.className = state;
+  row.className = state || (/^(กำลัง|ลอง)/.test(text) ? 'busy' : '');
   row.querySelector('span').textContent = text;
 }
 
@@ -43,13 +48,44 @@ const message = (text) => { $('message').textContent = text; };
 function openTab(name) {
   document.querySelectorAll('.tab').forEach((tab) => { tab.hidden = tab.id !== `tab-${name}`; });
   document.querySelectorAll('nav button').forEach((button) => {
-    if (button.dataset.go === name) button.setAttribute('aria-current', 'page');
+    if (button.dataset.go === (name === 'faces' ? 'dash' : name)) button.setAttribute('aria-current', 'page');
     else button.removeAttribute('aria-current');
   });
   $('dial-mode').hidden = name !== 'dash';
   window.scrollTo(0, 0);
   drawCharts();
 }
+
+/** แท็บย่อยในแต่ละหน้า ใช้ลูกศรซ้ายขวาบนคีย์บอร์ดได้ */
+function openSub(tab) {
+  for (const other of tab.parentElement.children) {
+    const on = other === tab;
+    other.setAttribute('aria-selected', on);
+    other.tabIndex = on ? 0 : -1;
+    $(other.getAttribute('aria-controls')).hidden = !on;
+  }
+  tab.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  drawCharts();
+}
+document.querySelectorAll('.subtabs').forEach((bar) => {
+  const tabs = [...bar.children];
+  tabs.forEach((tab, i) => {
+    tab.tabIndex = i ? -1 : 0;
+    tab.addEventListener('click', () => {
+      // แท็บติดขอบบนอยู่: เนื้อหาใหม่ต้องเริ่มจากต้น ไม่ใช่กลางหน้า
+      const top = bar.parentElement.getBoundingClientRect().top + scrollY;
+      openSub(tab);
+      if (scrollY > top) window.scrollTo(0, top);
+    });
+    tab.addEventListener('keydown', ({ key }) => {
+      const by = { ArrowRight: 1, ArrowLeft: -1 }[key];
+      if (!by) return;
+      const next = tabs[(i + by + tabs.length) % tabs.length];
+      openSub(next);
+      next.focus();
+    });
+  });
+});
 
 /** จำตัวเลือกการแสดงผลไว้ และใช้ทันที */
 function choice(name, apply) {
@@ -243,9 +279,27 @@ async function connectCar(current, everyProtocol = false) {
     noteDrive('car_connected');
     const simulated = transport instanceof SimulatorTransport;
     useCar(simulated ? 'sim' : carKey(supported), supported, simulated || elm.protocolName === OWN_CAR);
-    showLink(simulated ? 'ข้อมูลจำลอง ไม่ใช่ค่าจากรถ' : `${transport.name} ต่อกับรถแล้ว`, simulated ? 'sim' : 'live');
+    const paintLink = () => showLink(simulated ? 'ข้อมูลจำลอง ไม่ใช่ค่าจากรถ'
+      : current.brand ? `${current.brand} ต่อแล้ว` : `${transport.name} ต่อกับรถแล้ว`, simulated ? 'sim' : 'live');
+    paintLink();
     setReady(true);
     if (!$('tab-link').hidden) openTab('dash');
+    if (current.brand === undefined && !simulated && elm.protocolName !== OWN_CAR) {
+      // ถามครั้งเดียวต่อการเชื่อมต่อ เก็บแค่ยี่ห้อ ไม่เก็บเลขตัวถัง
+      const reply = await elm.send('0902', 4000).catch((error) => {
+        if (error.code === 'CLOSED') throw error;
+        return '';
+      });
+      if (!live()) return;
+      current.brand = brandOf(parseVin(reply));
+      if (current.brand) {
+        paintLink();
+        if (['รถเบนซิน', 'รถคันใหม่'].includes(car.name)) changeCar({ name: current.brand });
+      }
+    }
+    // ความกดอากาศแทบไม่เปลี่ยน อ่านครั้งเดียวพอ
+    setBaro(supported.has('33') ? await elm.readPid('33').catch((error) => { if (error.code === 'CLOSED') throw error; return null; }) : null);
+    if (!live()) return;
     current.needSurvey = elm.protocolName !== OWN_CAR && !simulated && !surveys()[carKey(supported)];
     report.live();
     await poll(current, supported, live);
@@ -283,6 +337,7 @@ async function poll(current, supported, live) {
   const fast = FAST.filter((pid) => supported.has(pid));
   let failures = 0;
   let roundAt = 0;
+  let next = 0;
   for (let round = 0; live(); round++) {
     if (current.scanning) await current.scanning;
     if (current.needSurvey && current.parked) {
@@ -292,14 +347,17 @@ async function poll(current, supported, live) {
       if (!live()) return;
       report.live();
     }
-    const slow = slowList(car); // ผู้ใช้เปลี่ยนค่าที่เลือกระหว่างอ่านได้
-    if (round % slow.length === 0) {
+    // ผู้ใช้เปลี่ยนค่าที่เลือกระหว่างอ่านได้ ค่าที่ใช้คิดน้ำมันอ่านทุก 3 รอบ ยอดรวมจะได้แม่น
+    const burn = fuelPid(car);
+    const slow = slowList(car).filter((id) => id !== burn);
+    const turn = burn && round % 3 === 2 ? burn : slow[next++ % slow.length];
+    if (turn === slow[0]) {
       const now = performance.now();
       if (roundAt) $('pace').textContent = `ตอนนี้อ่านครบทุกค่าทุก ${((now - roundAt) / 1000).toFixed(1)} วินาที`;
       roundAt = now;
     }
     // ค่าที่เปลี่ยนเร็วอ่านทุกรอบ ที่เหลือสลับกันรอบละหนึ่งค่า
-    for (const id of [...fast, slow[round % slow.length]]) {
+    for (const id of [...fast, turn]) {
       let value = null;
       try {
         value = id === 'volt' ? await current.elm.readVoltage() : await current.elm.readPid(id);
@@ -351,6 +409,7 @@ function buildReport(transport) {
   return report.toText({
     เวลาเริ่ม: from,
     อะแดปเตอร์: transport?.name ?? '-',
+    ยี่ห้อ: session?.brand ?? 'ไม่ทราบ',
     ข้อมูล: transport instanceof SimulatorTransport ? '*** จำลอง ***' : 'จากรถจริง',
     โปรโตคอลที่เลือก: $('protocol').value,
     โปรโตคอลที่ต่อได้: session?.elm?.protocolName ?? '-',
@@ -395,8 +454,10 @@ function renderReport(result) {
   const [state, text] = verdict(result);
   $('verdict').className = state;
   $('verdict').textContent = text;
-  $('report-body').replaceChildren(...describe(result).flatMap(({ title, rows }) => {
-    const heading = document.createElement('h3');
+  const panels = { code: [], sensor: [], car: [] };
+  const place = { 'โค้ดปัญหา': 'code', 'ความพร้อมระบบไอเสีย': 'code', 'ค่าเซ็นเซอร์': 'sensor' };
+  for (const { title, rows } of describe(result)) {
+    const heading = document.createElement('h2');
     heading.textContent = title;
     const list = document.createElement('ul');
     list.className = 'rows';
@@ -410,8 +471,13 @@ function renderReport(result) {
       item.append(label, text);
       list.append(item);
     }
-    return [heading, list];
-  }));
+    const group = document.createElement('div');
+    group.className = 'group';
+    group.append(heading, list);
+    panels[place[title] ?? 'car'].push(group);
+  }
+  for (const [name, groups] of Object.entries(panels)) $(`p-scan-${name}`).replaceChildren(...groups);
+  openSub($('t-scan-code'));
   $('report').hidden = false;
 }
 
@@ -606,7 +672,8 @@ function saveCar() {
 /** กลับไปใช้รถจริงคันล่าสุด หลังดูแบบจำลองหรือเพิ่งเปิดแอป */
 function lastCar() {
   const id = recall('car');
-  car = cars()[id] ?? null;
+  const saved = cars()[id];
+  car = saved ? { ...newCar(new Set(saved.pids), saved.dial === 6000), ...saved } : null;
   carId = car ? id : null;
   applyCar();
 }
@@ -614,7 +681,9 @@ function lastCar() {
 function applyCar() {
   alerts = readAlerts(car ? car.alerts : oldAlerts());
   setAlerts(alerts, dialOf(car, alerts.rpm.limit));
-  if (car) setSensors([...FAST.filter((pid) => car.pids.includes(pid)), ...slowList(car)], { boost: car.boost, slot: slotOf(car) });
+  const pid = car && fuelPid(car);
+  setFuel(pid ? { pid, petrol: car.petrol, fuel: car.fuel, factor: car.factor, price: car.price } : null);
+  if (car) setSensors([...FAST.filter((p) => car.pids.includes(p)), ...derivedList(car), ...slowList(car)], { boost: car.boost, slot: slotOf(car) });
   document.querySelector('[name="dial"][value="turbo"]')?.parentElement.toggleAttribute('hidden', Boolean(car && !car.boost));
   paintAlerts();
   paintCar();
@@ -627,20 +696,40 @@ function changeCar(change) {
 }
 
 function paintCar() {
-  $('car-none').hidden = Boolean(car);
-  $('car').hidden = !car;
+  document.querySelectorAll('.car-none').forEach((el) => { el.hidden = Boolean(car); });
+  document.querySelectorAll('.car').forEach((el) => { el.hidden = !car; });
   if (!car) return;
   $('car-name').value = car.name;
   $('car-turbo').checked = car.boost;
   $('car-turbo').closest('label').hidden = !car.pids.includes('0B');
-  $('car-slot').replaceChildren(...slotChoices(car).map((id) => new Option(id === 'boost' ? 'บูสต์เทอร์โบ' : PIDS[id].name, id)));
+  $('car-slot').replaceChildren(...slotChoices(car).map((id) => new Option(id === 'boost' ? 'บูสต์เทอร์โบ' : META[id].name, id)));
   $('car-slot').value = slotOf(car);
+  $('fuel').hidden = !fuelPid(car);
+  $('fuel-type').closest('label').hidden = fuelPid(car) !== '10';
+  $('fuel-type').value = car.fuel;
+  $('fuel-price').value = car.price ?? '';
+  $('fuel-factor').textContent = car.factor === 1 ? 'ยังไม่ได้เทียบ' : `ตอนนี้คูณ ${car.factor.toFixed(2)}`;
+  $('derived').replaceChildren(...derivable(car).map((id) => {
+    const item = document.createElement('li');
+    item.innerHTML = `<label class="check"><input type="checkbox"><span>${DERIVED[id].name} <small>${DERIVED[id].unit}</small></span></label>`;
+    const box = item.querySelector('input');
+    box.checked = car.derived.includes(id);
+    box.addEventListener('change', () => {
+      const rest = car.derived.filter((d) => d !== id);
+      const at = derivable(car).indexOf(id);
+      changeCar({ derived: box.checked ? [...rest, id] : rest });
+      $('derived').querySelectorAll('input')[at]?.focus({ preventScroll: true });
+    });
+    return item;
+  }));
+  $('derived').parentElement.hidden = !derivable(car).length;
+  const needed = required(car);
   const reading = slowList(car);
   const full = reading.length - 1 >= MAX_PICKS;
   $('picks').replaceChildren(...choices(new Set(car.pids)).map((pid) => {
     const item = document.createElement('li');
     const on = reading.includes(pid);
-    const locked = pid === '05' || (pid === '0B' && car.boost);
+    const locked = needed.includes(pid);
     item.innerHTML = `<label class="check"><input type="checkbox"><span>${PIDS[pid].name} <small>${PIDS[pid].unit}</small></span></label>`;
     const box = item.querySelector('input');
     box.checked = on;
@@ -652,10 +741,28 @@ function paintCar() {
     });
     return item;
   }));
-  $('picks-count').textContent = `เลือกแล้ว ${reading.length - 1} จากได้สูงสุด ${MAX_PICKS} ค่า`;
+  $('picks-count').textContent = `${reading.length - 1} จากสูงสุด ${MAX_PICKS}`;
 }
 $('car-name').addEventListener('change', () => changeCar({ name: $('car-name').value.trim().slice(0, 30) || car.name }));
 $('car-turbo').addEventListener('change', () => changeCar({ boost: $('car-turbo').checked }));
+$('fuel-type').replaceChildren(...Object.entries(FUELS).map(([id, { name }]) => new Option(name, id)));
+$('fuel-type').addEventListener('change', () => changeCar({ fuel: $('fuel-type').value }));
+$('fuel-price').addEventListener('change', () => {
+  const price = Number($('fuel-price').value);
+  changeCar({ price: price > 0 && price < 1000 ? price : null });
+});
+$('fuel-match').addEventListener('click', () => {
+  const actual = Number($('fuel-actual').value);
+  const estimated = tripFuel();
+  const say = (text) => { $('fuel-said').textContent = text; };
+  if (!(actual > 0)) return say('ใส่จำนวนลิตรที่เติมจริงก่อน');
+  if (estimated < 3) return say(`ทริปนี้คิดน้ำมันได้ ${estimated.toFixed(1)} ลิตร น้อยเกินไป ให้ใช้อย่างน้อย 3 ลิตรก่อน`);
+  const factor = calibrate(car.factor, estimated, actual);
+  scaleTripFuel(factor / car.factor);
+  changeCar({ factor });
+  $('fuel-actual').value = '';
+  say(`ปรับแล้ว ทริปนี้เป็น ${tripFuel().toFixed(1)} ลิตร`);
+});
 $('car-slot').addEventListener('change', () => changeCar({ slot: $('car-slot').value }));
 
 function paintAlerts() {
@@ -709,6 +816,10 @@ const dialAt = () => dials.findIndex((input) => input.checked);
 const stepDial = (by) => {
   const shown = dials.filter((input) => !input.parentElement.hidden || input.checked);
   shown[(shown.findIndex((input) => input.checked) + by + shown.length) % shown.length].click();
+  const face = $('face');
+  face.classList.remove('slide-next', 'slide-prev');
+  void face.offsetWidth; // เริ่มการเลื่อนใหม่ทุกครั้งที่เปลี่ยนแบบ
+  face.classList.add(by > 0 ? 'slide-next' : 'slide-prev');
 };
 // แตะแบบที่เลือกอยู่แล้วก็ต้องกลับไปหน้าปัด จึงฟัง click ไม่ใช่ change
 dials.forEach((input) => input.addEventListener('click', () => openTab('dash')));
@@ -750,4 +861,7 @@ choice('theme', (value) => {
 });
 ['ble', 'elm', 'ecu'].forEach((name) => step(name, '', 'รอ'));
 checkBrowser();
+// เข็มกวาดหนึ่งรอบตอนเปิดแอป เหมือนเรือนไมล์รถจริง ยังไม่มีค่าจากรถจึงไม่สับสน
+document.documentElement.classList.add('boot');
+setTimeout(() => document.documentElement.classList.remove('boot'), 1400);
 

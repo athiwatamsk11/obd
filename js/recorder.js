@@ -1,6 +1,9 @@
 // บันทึกการขับวินาทีละแถว เก็บเป็นท่อนละ 5 นาทีในเครื่อง ไม่ส่งออกไปไหนเอง
 const COLUMNS = { '0C': 'rpm', '0D': 'speed_kmh', '05': 'coolant_c', '0B': 'map_kpa', boost: 'boost_bar', '0F': 'intake_c', volt: 'battery_v' };
 const IDS = Object.keys(COLUMNS);
+// ค่าที่เพิ่มทีหลัง ต่อท้ายช่องเหตุการณ์ บันทึกเก่าจะได้ไม่เลื่อนช่อง
+const EXTRA = { '10': 'maf_gs', lph: 'fuel_lph', kmpl: 'km_per_l' };
+const EXTRA_IDS = Object.keys(EXTRA);
 const DIGITS = { boost: 2, volt: 1 };
 const ROWS = 300;
 const MAX_CHUNKS = 120; // ราว 10 ชั่วโมง เกินนี้ทิ้งของเก่าสุด
@@ -39,8 +42,9 @@ export function createRecorder(store) {
     // บันทึกกลางวินาทีแล้วมีค่าตามมา ให้รวมเป็นแถวเดิม
     const old = chunks.at(-1).at(-1)?.startsWith(`${second},`) ? chunks.at(-1).pop().split(',') : null;
     const cells = IDS.map((id, i) => (id in values ? values[id].toFixed(DIGITS[id] ?? 0) : old?.[i + 1] ?? ''));
-    if (old?.at(-1)) events.unshift(old.at(-1));
-    chunks.at(-1).push([second, ...cells, events.join(' ')].join(','));
+    if (old?.[IDS.length + 1]) events.unshift(old[IDS.length + 1]);
+    const extra = EXTRA_IDS.map((id, i) => (id in values ? values[id].toFixed(2) : old?.[IDS.length + 2 + i] ?? ''));
+    chunks.at(-1).push([second, ...cells, events.join(' '), ...(extra.some(Boolean) ? extra : [])].join(','));
     dirty = true;
   }
 
@@ -74,7 +78,7 @@ export function createRecorder(store) {
 
   const recorder = {
     add(id, value, now) {
-      if (value != null && id in COLUMNS) at(now).values[id] = value;
+      if (value != null && (id in COLUMNS || id in EXTRA)) at(now).values[id] = value;
     },
     note(event, now) { at(now).events.push(event); },
     save() {
@@ -121,7 +125,7 @@ export function createRecorder(store) {
         const cut = line.indexOf(',');
         return localTime(Number(line.slice(0, cut))) + line.slice(cut);
       });
-      return `${['time', ...Object.values(COLUMNS), 'event'].join(',')}\n${lines.join('\n')}\n`;
+      return `${['time', ...Object.values(COLUMNS), 'event', ...Object.values(EXTRA)].join(',')}\n${lines.join('\n')}\n`;
     },
   };
   recorder.load();

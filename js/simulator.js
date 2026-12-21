@@ -5,8 +5,8 @@ const hex = (n) => Math.max(0, Math.min(255, Math.round(n))).toString(16).toUppe
 export class SimulatorTransport {
   static defaults = {};
 
-  constructor({ latency = 40, ecu = true, only = null, header = null, now = () => performance.now() } = SimulatorTransport.defaults) {
-    Object.assign(this, { latency, ecu, only, header, now });
+  constructor({ latency = 40, ecu = true, only = null, header = null, vin = null, now = () => performance.now() } = SimulatorTransport.defaults) {
+    Object.assign(this, { latency, ecu, only, header, vin, now });
     this.name = 'ELM327 จำลอง';
     this.start = now();
     this.searched = false;
@@ -63,6 +63,10 @@ export class SimulatorTransport {
       '0902': '49020100000054\r49020245535430\r49020330303030\r49020430303030\r49020530303030',
     };
     const replies = '12345'.includes(this.only ?? '6') ? legacy : fixed;
+    if (command === '0902' && this.vin) {
+      const hex = [...this.vin].map((c) => c.charCodeAt(0).toString(16).toUpperCase()).join('');
+      return `014\r0:490201${hex.slice(0, 6)}\r1:${hex.slice(6, 20)}\r2:${hex.slice(20)}`;
+    }
     if (command in replies) return replies[command];
 
     const t = (this.now() - this.start) / 1000;

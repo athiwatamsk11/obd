@@ -1,10 +1,11 @@
 // ค่าที่จำแยกตามรถแต่ละคัน: ชื่อ ค่าที่เลือกอ่าน ช่องที่ 4 บนหน้าปัด เทอร์โบ และเกณฑ์เตือน
+import { DERIVED, fuelPid, needs } from './derived.js';
 import { PIDS } from './elm327.js';
 
 export const FAST = ['0C', '0D']; // อ่านทุกรอบเสมอ
 const USUAL = ['05', '5C', '0B', '0F', '10', '04', '11', '2F', '46'];
 const FIXED = ['0C', '0D', '05', '0F', 'volt']; // มีที่ของตัวเองบนหน้าปัดอยู่แล้ว
-const SLOT_ORDER = ['04', '2F', '11', '10', '46'];
+const SLOT_ORDER = ['kmpl', '04', '2F', '11', '10', '46'];
 export const MAX_PICKS = 12;
 
 export const carKey = (supported) => [...supported].sort().join('');
@@ -21,22 +22,35 @@ export function newCar(supported, own) {
     picks: USUAL.filter((pid) => supported.has(pid)),
     boost: !petrol && supported.has('0B'),
     slot: null,
+    petrol,
+    derived: Object.keys(DERIVED),
+    fuel: 'e10',
+    price: null,
+    factor: 1,
     dial: petrol ? 8000 : 6000,
     alerts: petrol ? { rpm: { on: false, limit: 6000 } } : null,
   };
+}
+
+/** ค่าคำนวณที่รถคันนี้ทำได้ และที่ผู้ใช้เปิดไว้ */
+export const derivable = (car) => Object.keys(DERIVED).filter((id) => needs(id, car));
+export const derivedList = (car) => derivable(car).filter((id) => car.derived.includes(id));
+
+/** ค่าที่ต้องอ่านเสมอเพราะมีอย่างอื่นใช้ต่อ */
+export function required(car) {
+  const all = ['05', ...(car.boost ? ['0B'] : []), fuelPid(car), ...derivedList(car).flatMap((id) => needs(id, car))];
+  return [...new Set(all)].filter((pid) => pid && car.pids.includes(pid));
 }
 
 /** ค่าที่อ่านสลับกันรอบละหนึ่งค่า หม้อน้ำอ่านเสมอเพราะใช้เตือน */
 export function slowList(car) {
   const has = new Set(car.pids);
   const picks = car.picks.filter((pid) => has.has(pid) && PIDS[pid] && !FAST.includes(pid));
-  if (has.has('05') && !picks.includes('05')) picks.unshift('05');
-  if (car.boost && has.has('0B') && !picks.includes('0B')) picks.push('0B');
-  return [...picks, 'volt'];
+  return [...new Set([...(has.has('05') ? ['05'] : []), ...picks, ...required(car)]), 'volt'];
 }
 
 export const slotChoices = (car) => [
-  ...(car.boost ? ['boost'] : []), ...slowList(car).filter((id) => !FIXED.includes(id)),
+  ...(car.boost ? ['boost'] : []), ...derivedList(car), ...slowList(car).filter((id) => !FIXED.includes(id) && !PIDS[id]?.show),
 ];
 
 /** ค่าที่ใช้ในช่องที่ 4 ถ้าที่เลือกไว้ใช้ไม่ได้แล้วจะเลือกให้ */

@@ -61,6 +61,7 @@ function gauge(key) {
     <path d="${DOME}" fill="none" stroke="url(#${key}-rim)" stroke-width="5" stroke-linejoin="round"/>
     <text class="unit" x="150" y="98">${unit}</text>
     <text class="value" x="150" y="206">--</text>
+    <g class="mark off" style="transform-origin: 150px 150px"><path d="M150 31V13" stroke="#fff" stroke-width="5"/></g>
     <g class="needle" style="transform-origin: 150px 150px">
       <path class="glow" filter="url(#${key}-glow)" d="M147 150L149 24h2L153 150z"/>
       <path d="M147.500 158L149.300 20h1.400L152.500 158z"/>
@@ -115,6 +116,13 @@ export function setCluster(id, value, bad = false, note = '') {
   const lit = value == null ? 0 : Math.max(id === 'boost' ? 0 : 1, Math.round(((value - min) / (max - min)) * BLOCKS));
   meterOf(id).querySelectorAll('i').forEach((block, i) => block.classList.toggle('on', i < lit));
   meterOf(id).classList.toggle('bad', bad);
+}
+
+/** ขีดรอบสูงสุดล่าสุด */
+export function setHold(rpm) {
+  const mark = part('tach', '.mark');
+  mark.classList.toggle('off', rpm == null);
+  if (rpm != null) mark.style.transform = `rotate(${FROM + Math.min(1, rpm / GAUGES.tach.max) * SWEEP}deg)`;
 }
 
 /** ย้ายจุดเริ่มแถบแดงและช่วงของวัดรอบ */
