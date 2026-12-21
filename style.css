@@ -330,6 +330,13 @@ output { font-variant-numeric: tabular-nums; }
 #faces b { font-size: .95rem; font-weight: 600; line-height: 1.3; }
 
 /* จอเตี้ย เช่น iPhone SE หรือมีแถบของเบราว์เซอร์: ย่อวงให้เห็นครบสี่ช่อง */
+/* จอตั้งทั่วไป: คิดจากพื้นที่จริงเหนือแถบเมนู ไม่ใช่ความสูงจอ แถวล่างจึงไม่โดนบัง */
+@media (min-height: 720.1px) and (orientation: portrait) {
+  #face:has(.mini) .f-main svg { max-height: calc(var(--room) * .485); }
+  #face .mini:not(.wide) > svg { max-height: calc(var(--room) * .222); }
+  .f-grid li:not(.top) output { --size: calc(var(--room) * .07); }
+  .f-grid .top output { --size: calc(var(--room) * .12); }
+}
 @media (max-height: 720px) and (orientation: portrait) {
   #ring svg { max-height: 39vh; }
   [data-dial="ring"] #tiles li { padding: .3rem .8rem; }
